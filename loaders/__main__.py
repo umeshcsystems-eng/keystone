@@ -5,6 +5,7 @@ Command line for the warehouse loaders.
     python -m loaders erp          # copy changed ERP rows into the raw layer
     python -m loaders timekeeping  # load new daily timekeeping files
     python -m loaders runs         # show the most recent load runs
+    python -m loaders health       # check that everything is running, complete and current
 """
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ def main() -> None:
     sub.add_parser("migrate", help="apply new warehouse migrations")
     sub.add_parser("erp", help="incremental copy of the ERP into raw")
     sub.add_parser("timekeeping", help="load new timekeeping files into raw")
+    sub.add_parser("health", help="run health checks; exit code 1 if anything fails")
     runs = sub.add_parser("runs", help="show recent load runs")
     runs.add_argument("--limit", type=int, default=15)
     args = ap.parse_args()
@@ -38,6 +40,14 @@ def main() -> None:
         summary = load_all()
         print_summary(summary)
         if summary["failed"]:
+            raise SystemExit(1)
+
+    elif args.cmd == "health":
+        from .health import alert, print_results, run_checks
+        results = run_checks()
+        print_results(results)
+        print(f"  Alerting: {alert(results)}\n")
+        if any(r.status == "fail" for r in results):
             raise SystemExit(1)
 
     elif args.cmd == "runs":
