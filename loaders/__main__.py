@@ -3,6 +3,7 @@ Command line for the warehouse loaders.
 
     python -m loaders migrate      # create or upgrade warehouse tables
     python -m loaders erp          # copy changed ERP rows into the raw layer
+    python -m loaders timekeeping  # load new daily timekeeping files
     python -m loaders runs         # show the most recent load runs
 """
 from __future__ import annotations
@@ -18,6 +19,7 @@ def main() -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("migrate", help="apply new warehouse migrations")
     sub.add_parser("erp", help="incremental copy of the ERP into raw")
+    sub.add_parser("timekeeping", help="load new timekeeping files into raw")
     runs = sub.add_parser("runs", help="show recent load runs")
     runs.add_argument("--limit", type=int, default=15)
     args = ap.parse_args()
@@ -31,13 +33,20 @@ def main() -> None:
         from .erp import load_all, print_results
         print_results(load_all())
 
+    elif args.cmd == "timekeeping":
+        from .timekeeping import load_all, print_summary
+        summary = load_all()
+        print_summary(summary)
+        if summary["failed"]:
+            raise SystemExit(1)
+
     elif args.cmd == "runs":
         with db.warehouse() as conn:
             rows = runlog.recent(conn, args.limit)
-        print(f"\n  {'run':>5}  {'pipeline':<12}{'source':<26}{'status':<11}{'rows':>8}  {'started':<20}{'secs':>6}  error")
+        print(f"\n  {'run':>5}  {'pipeline':<12}{'source':<36}{'status':<11}{'rows':>8}  {'started':<20}{'secs':>6}  error")
         for r in rows:
             rows_txt = f"{r[4]:,}" if r[4] is not None else "-"
-            print(f"  {r[0]:>5}  {r[1]:<12}{r[2]:<26}{r[3]:<11}{rows_txt:>8}  {r[5]:<20}{(r[6] or 0):>6}  {r[7]}")
+            print(f"  {r[0]:>5}  {r[1]:<12}{r[2]:<36}{r[3]:<11}{rows_txt:>8}  {r[5]:<20}{(r[6] or 0):>6}  {r[7]}")
         print()
 
 
