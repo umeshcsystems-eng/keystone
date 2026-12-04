@@ -1,0 +1,78 @@
+# Keystone
+
+**A data platform and governed AI assistant for an engineer-to-order manufacturer, built end to end on simulated data.**
+
+Keystone models the data work of a custom-automation machine builder: every machine is a one-off project that is quoted, designed, purchased, built, tested and supported. The business runs on project data such as bills of material, purchase orders, labor hours, schedules and cost forecasts. Keystone copies that data out of the source systems, loads it into a PostgreSQL warehouse with a Kimball dimensional model, publishes a catalog of certified business measures, and puts a Claude assistant on top that answers questions only from certified data, with per-person permissions, audit logging and an evaluation set.
+
+> All data is synthetic. The company, **Ridgeway Automation Co.**, is fictional; its shape (teams, machine platforms, cost structure, project lifecycle) is modeled on how custom-automation builders describe their business publicly.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Sources["Source systems (simulated)"]
+        ERP[(ERP<br/>Postgres)]
+        TK[/Timekeeping<br/>daily CSV files/]
+    end
+    subgraph WH["Warehouse (Postgres + pgvector)"]
+        RAW[raw<br/>exact copies]
+        STG[staging<br/>typed, cleaned views]
+        DW[marts<br/>Kimball facts + dims]
+        SEM[semantic<br/>certified measures]
+        OPS[ops<br/>run log, health, DQ results]
+    end
+    ERP -- hourly incremental copy --> RAW
+    TK -- daily file load --> RAW
+    RAW --> STG --> DW --> SEM
+    SEM --> MCP[Read-only MCP server<br/>permissions + audit log]
+    MCP --> AI[Claude assistant<br/>+ evaluation set]
+```
+
+## Build plan (4 days)
+
+| Step | Day | What gets built | Status |
+| --- | --- | --- | --- |
+| 1 | 1 | Simulated source systems: ERP database + daily timekeeping files, with deliberate data-quality problems | Done |
+| 2 | 1 | Raw-layer loaders: hourly incremental ERP copy (watermarks), daily file loads, run tracking, health checks | Next |
+| 3 | 2 | Typed staging views and the Kimball model: conformed dimensions, labor and purchasing facts, a job-milestone accumulating snapshot, a monthly job-financials snapshot (estimate at completion) | |
+| 4 | 2 | Data-quality checks that catch every injected problem, plus GitHub Actions CI | |
+| 5 | 3 | Certified measures catalog: measures written in DAX translated to SQL with parity tests; pgvector semantic search | |
+| 6 | 4 | Read-only MCP server with per-person permissions and audit logging; Claude assistant; evaluation set; demo | |
+
+## Quick start
+
+Requirements: Docker Desktop, Python 3.11+, git.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+
+docker compose up -d --wait        # Postgres with the erp and warehouse databases
+python -m generator init           # create the ERP tables
+python -m generator run --as-of 2026-11-30   # load ~3 years of history (a few seconds)
+python -m generator advance --days 1         # the next business day happens
+pytest -q                          # determinism, no-future-leak and realism tests
+```
+
+## The fictional company
+
+| | |
+| --- | --- |
+| People | ~97 employees in 14 teams across Engineering, Shop, Project Management, Growth and Sales, Finance, Operations |
+| Work | ~42 custom machines a year across 7 machine types, $150k to $1.5M each |
+| History | ERP went live 1 Jan 2024; the simulation runs forward from there |
+| Built-in cause and effect | engineering overruns delay design release; one chronically late vendor per part category delays builds; late shipments delay invoices and cash; project managers' early estimate-to-complete figures are optimistic |
+
+## Repository layout
+
+```
+generator/        simulator for the source systems (Step 1)
+source_erp/       ERP schema
+infra/            database bootstrap
+tests/            automated tests
+docs/             step-by-step build notes
+data/             generated files (git-ignored; recreate any time from the seed)
+```
+
+See `docs/` for detailed notes on each step: what was built, why, and the trade-offs.

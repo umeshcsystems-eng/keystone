@@ -1,0 +1,8 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+# Generated data: anyone can recreate it from the seed, so it doesn't belong in git.
+data/landing/
+data/answer_key/

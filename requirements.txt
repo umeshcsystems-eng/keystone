@@ -1,0 +1,4 @@
+# Pinned so the generated world is identical on every machine (Faker output changes between versions).
+faker==40.69.0
+psycopg[binary]==3.3.9
+pytest==9.1.1

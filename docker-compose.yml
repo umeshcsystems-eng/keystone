@@ -1,0 +1,24 @@
+# One Postgres server with two databases:
+#   erp        - the fictional company's source ERP (written by the generator)
+#   warehouse  - the data warehouse we build in Steps 2-6 (pgvector included for Step 5)
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: keystone-postgres
+    environment:
+      POSTGRES_USER: keystone
+      POSTGRES_PASSWORD: keystone
+      POSTGRES_DB: warehouse
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./infra/initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U keystone -d warehouse"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:
