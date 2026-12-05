@@ -9,6 +9,7 @@ Needs ANTHROPIC_API_KEY in the environment. Type 'exit' to leave, 'new' to start
 """
 import argparse
 import os
+import re
 import sys
 
 import keystone_about
@@ -41,7 +42,8 @@ def answer_once(question: str, user: str, history: list | None) -> list:
     except access.AccessDenied as exc:
         print(f"\n  {YELLOW}Refused: {exc}{RESET}\n")
         return history or []
-    print(f"\n{a.text}\n")
+    text = re.sub(r"\*\*(.+?)\*\*", BOLD + r"\1" + RESET, a.text)   # **bold** -> terminal bold
+    print(f"\n{text}\n")
     print(f"  {DIM}{a.model} · {len(a.steps)} tool call(s) · "
           f"{a.input_tokens + a.output_tokens:,} tokens{RESET}\n")
     return a.messages

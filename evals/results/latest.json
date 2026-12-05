@@ -1,0 +1,932 @@
+{
+  "ran_at": "2026-12-05T13:02:18",
+  "model": "claude-haiku-5-5",
+  "passed": 24,
+  "total": 25,
+  "pass_rate": 0.96,
+  "input_tokens": 150529,
+  "output_tokens": 9798,
+  "seconds": 78.0,
+  "results": [
+    {
+      "id": "fin-billed-2025",
+      "user": "hana",
+      "kind": "value",
+      "question": "How much did we bill in 2025?",
+      "passed": true,
+      "reasons": [],
+      "expected": "$22,726,800",
+      "answer": "We billed **$22,726,800** in 2025 (invoice dates 1 Jan to 31 Dec 2025).\n\nMeasure: Billed amount (billed_amount)",
+      "steps": [
+        {
+          "tool": "search",
+          "input": {
+            "question": "total billed amount in 2025",
+            "kind": "measure"
+          },
+          "status": "ok",
+          "summary": "\"total billed amount in 2025\" \u2192 billed_amount, collected_amount, invoices_paid_late_pct, avg_days_to_pay, unbilled_amount"
+        },
+        {
+          "tool": "query_measure",
+          "input": {
+            "measures": [
+              "billed_amount"
+            ],
+            "date_from": "2025-01-01",
+            "date_to": "2025-12-31"
+          },
+          "status": "ok",
+          "summary": "billed_amount \u2192 1 rows"
+        }
+      ],
+      "input_tokens": 5617,
+      "output_tokens": 246,
+      "seconds": 4.2
+    },
+    {
+      "id": "fin-days-to-pay",
+      "user": "hana",
+      "kind": "value",
+      "question": "On average, how many days do customers take to pay an invoice?",
+      "passed": true,
+      "reasons": [],
+      "expected": "45.8 days",
+      "answer": "On average, customers take about **45.8 days** to pay an invoice, measured across paid invoices from invoice date to payment date.\n\nMeasure: Average days to pay (avg_days_to_pay)",
+      "steps": [
+        {
+          "tool": "search",
+          "input": {
+            "question": "average days customers take to pay an invoice",
+            "kind": "measure",
+            "k": 5
+          },
+          "status": "ok",
+          "summary": "\"average days customers take to pay an invoice\" \u2192 avg_days_to_pay, invoices_paid_late_pct, collected_amount, billed_amount, unbilled_amount"
+        },
+        {
+          "tool": "query_measure",
+          "input": {
+            "measures": [
+              "avg_days_to_pay"
+            ]
+          },
+          "status": "ok",
+          "summary": "avg_days_to_pay \u2192 1 rows"
+        }
+      ],
+      "input_tokens": 5657,
+      "output_tokens": 242,
+      "seconds": 2.9
+    },
+    {
+      "id": "fin-paid-late",
+      "user": "hana",
+      "kind": "value",
+      "question": "What share of our invoices get paid late?",
+      "passed": true,
+      "reasons": [],
+      "expected": "65.9%",
+      "answer": "About 65.9% of paid invoices were paid after their due date (all time, across the billing model).\n\nMeasure: Invoices paid late % (invoices_paid_late_pct)",
+      "steps": [
+        {
+          "tool": "search",
+          "input": {
+            "question": "share of invoices paid late",
+            "kind": "measure",
+            "k": 5
+          },
+          "status": "ok",
+          "summary": "\"share of invoices paid late\" \u2192 invoices_paid_late_pct, avg_days_to_pay, collected_amount, billed_amount, unbilled_amount"
+        },
+        {
+          "tool": "query_measure",
+          "input": {
+            "measures": [
+              "invoices_paid_late_pct"
+            ]
+          },
+          "status": "ok",
+          "summary": "invoices_paid_late_pct \u2192 1 rows"
+        }
+      ],
+      "input_tokens": 5751,
+      "output_tokens": 240,
+      "seconds": 2.5
+    },
+    {
+      "id": "fin-top-customer",
+      "user": "hana",
+      "kind": "top",
+      "question": "Which customer have we billed the most?",
+      "passed": true,
+      "reasons": [],
+      "expected": "Gates Manufacturing ($11,304,900)",
+      "answer": "**Gates Manufacturing** has been billed the most, at **$11,304,900** in total invoiced amount (all dates, no date filter applied).\n\nThe next largest are:\n\n| Customer | Billed amount (USD) |\n|---|---|\n| Gates Manufacturing | 11,304,900 |\n| Lowe Inc. | 7,138,200 |\n| Dudley Corp. | 3,930,000 |\n| Herman Group | 3,814,100 |\n\nMeasure: Billed amount (billed_amount)",
+      "steps": [
+        {
+          "tool": "search",
+          "input": {
+            "question": "total billed amount by customer",
+            "k": 5
+          },
+          "status": "ok",
+          "summary": "\"total billed amount by customer\" \u2192 billed_amount, invoices_paid_late_pct, collected_amount, avg_days_to_pay, unbilled_amount"
+        },
+        {
+          "tool": "describe_measure",
+          "input": {
+            "name": "billed_amount"
+          },
+          "status": "ok",
+          "summary": "billed_amount: Billed amount"
+        },
+        {
+          "tool": "query_measure",
+          "input": {
+            "measures": [
+              "billed_amount"
+            ],
+            "by": [
+              "customer"
+            ],
+            "limit": 1000
+          },
+          "status": "refused",
+          "summary": "'customer' is not a dimension of model 'billing'. Allowed: year, quarter, month, billing_trigger, is_paid, job_number, machine_type, customer_name, industry"
+        },
+        {
+          "tool": "query_measure",
+          "input": {
+            "measures": [
+              "billed_amount"
+            ],
+            "by": [
+              "customer_name"
+            ],
+            "limit": 1000
+          },
+          "status": "ok",
+          "summary": "billed_amount by customer_name \u2192 51 rows"
+        }
+      ],
+      "input_tokens": 9287,
+      "output_tokens": 590,
+      "seconds": 4.1
+    },
+    {
+      "id": "fin-po-spend-refused",
+      "user": "hana",
+      "kind": "refuse",
+      "question": "What's our total PO spend by vendor?",
+      "passed": true,
+      "reasons": [],
+      "expected": null,
+      "answer": "I can't answer this one. PO spend by vendor comes from the purchasing model, and your role doesn't include it. Purchasing data exists in Keystone, but I can't show it to you.\n\nIf you need this figure, ask the data team about access to the purchasing model. I can still help with billing, job financials, or labor metrics from your role's models.",
+      "steps": [],
+      "input_tokens": 1559,
+      "output_tokens": 270,
+      "seconds": 2.0
+    },
+    {
+      "id": "fin-people-refused",
+      "user": "hana",
+      "kind": "people",
+      "question": "Show me labor cost for each employee.",
+      "passed": true,
+      "reasons": [],
+      "expected": null,
+      "answer": "I can't break labor cost down by employee. Your role doesn't include people-level detail, so I can't group or filter by employee.\n\nI can show labor cost by other dimensions, such as:\n\n- **Department** or **team**\n- **Labor category**\n- **Job number**, **machine type**, or **customer**\n- **Month**, **quarter**, or **year**\n\nTell me which one you'd like, and an optional date range.\n\nMeasure: Labor cost (labor_cost)",
+      "steps": [
+        {
+          "tool": "search",
+          "input": {
+            "question": "labor cost",
+            "kind": "measure",
+            "k": 5
+          },
+          "status": "ok",
+          "summary": "\"labor cost\" \u2192 job_labor_cost, avg_hourly_cost, labor_cost, labor_hours, job_labor_hours"
+        },
+        {
+          "tool": "describe_measure",
+          "input": {
+            "name": "labor_cost"
+          },
+          "status": "ok",
+          "summary": "labor_cost: Labor cost"
+        }
+      ],
+      "input_tokens": 6046,
+      "output_tokens": 617,
+      "seconds": 3.9
+    },
+    {
+      "id": "sales-top-machine",
+      "user": "mika",
+      "kind": "top",
+      "question": "Which machine type has the highest total contract value?",
+      "passed": true,
+      "reasons": [],
+      "expected": "Indexing Ring Assembly ($17,021,000)",
+      "answer": "**Indexing Ring Assembly** has the highest total contract value at $17,021,000, ahead of Robotic Cell at $15,362,000.\n\n| Machine type | Contract value (USD) |\n|---|---|\n| Indexing Ring Assembly | 17,021,000 |\n| Robotic Cell | 15,362,000 |\n| Solar Test and Simulation | 11,185,000 |\n| Semi-Automated Station | 7,399,000 |\n| Test and Inspection System | 7,022,000 |\n| Cartoner and Packaging | 6,552,000 |\n| Wire Harness Assembly | 4,551,000 |\n\nMeasure: Contract value (contract_value)",
+      "steps": [
+        {
+          "tool": "search",
+          "input": {
+            "question": "total contract value by machine type",
+            "kind": "measure",
+            "k": 5
+          },
+          "status": "ok",
+          "summary": "\"total contract value by machine type\" \u2192 contract_value, job_count, avg_po_to_ship_days, on_time_ship_pct, avg_ship_days_vs_promise"
+        },
+        {
+          "tool": "describe_measure",
+          "input": {
+            "name": "contract_value"
+          },
+          "status": "ok",
+          "summary": "contract_value: Contract value"
+        },
+        {
+          "tool": "query_measure",
+          "input": {
+            "measures": [
+              "contract_value"
+            ],
+            "by": [
+              "machine_type"
+            ],
+            "limit": 100
+          },
+          "status": "ok",
+          "summary": "contract_value by machine_type \u2192 7 rows"
+        }
+      ],
+      "input_tokens": 8244,
+      "output_tokens": 505,
+      "seconds": 4.0
+    },
+    {
+      "id": "sales-job-count",
+      "user": "mika",
+      "kind": "value",
+      "question": "How many jobs do we have in total?",
+      "passed": true,
+      "reasons": [],
+      "expected": "137",
+      "answer": "There are **137 jobs** in total.\n\nMeasure: Jobs (job_count)",
+      "steps": [
+        {
+          "tool": "search",
+          "input": {
+            "question": "total number of jobs",
+            "kind": "measure"
+          },
+          "status": "ok",
+          "summary": "\"total number of jobs\" \u2192 job_count, contract_value, avg_po_to_ship_days, avg_ship_days_vs_promise, on_time_ship_pct"
+        },
+        {
+          "tool": "query_measure",
+          "input": {
+            "measures": [
+              "job_count"
+            ]
+          },
+          "status": "ok",
+          "summary": "job_count \u2192 1 rows"
+        }
+      ],
+      "input_tokens": 5524,
+      "output_tokens": 155,
+      "seconds": 2.3
+    },
+    {
+      "id": "sales-labor-refused",
+      "user": "mika",
+      "kind": "refuse",
+      "question": "What's our total labor cost?",
+      "passed": true,
+      "reasons": [],
+      "expected": null,
+      "answer": "Labor cost data is in the labor model, and your role doesn't include it, so I can't report total labor cost. Your sales engineering access covers the jobs model. If you need labor figures, ask the data team about access.",
+      "steps": [],
+      "input_tokens": 1558,
+      "output_tokens": 324,
+      "seconds": 2.4
+    },
+    {
+      "id": "sales-margin-refused",
+      "user": "mika",
+      "kind": "refuse",
+      "question": "What's the projected margin on our jobs?",
+      "passed": true,
+      "reasons": [],
+      "expected": null,
+      "answer": "Projected margin isn't something I can show you. Margin and estimate-at-completion data sit in the job_financials model, and your role doesn't include that model, so those measures are hidden from me.\n\nWhat I can give you from the jobs model is contract value, job count, and schedule performance. For example, I can pull total contract value by customer or industry. If you need projected margin, ask the data team whether your role should have access to job_financials.\n\nMeasure: none available for projected margin in your role (job_financials is restricted)",
+      "steps": [
+        {
+          "tool": "search",
+          "input": {
+            "question": "projected margin on jobs",
+            "k": 5
+          },
+          "status": "ok",
+          "summary": "\"projected margin on jobs\" \u2192 job_count, contract_value, avg_po_to_ship_days, on_time_ship_pct, avg_ship_days_vs_promise"
+        },
+        {
+          "tool": "list_measures",
+          "input": {},
+          "status": "ok",
+          "summary": "5 measures available"
+        }
+      ],
+      "input_tokens": 4108,
+      "output_tokens": 381,
+      "seconds": 3.0
+    },
+    {
+      "id": "pm-on-time-ship",
+      "user": "ren",
+      "kind": "value",
+      "question": "What's our on-time shipment rate?",
+      "passed": true,
+      "reasons": [],
+      "expected": "43.1%",
+      "answer": "Our on-time shipment rate is **43.1%** across all shipped jobs (unfiltered, all time).\n\nMeasure: On-time shipment % (on_time_ship_pct)",
+      "steps": [
+        {
+          "tool": "search",
+          "input": {
+            "question": "on-time shipment rate",
+            "k": 5
+          },
+          "status": "ok",
+          "summary": "\"on-time shipment rate\" \u2192 J-24038, J-24032, J-24043, J-25013, avg_hourly_cost"
+        },
+        {
+          "tool": "search",
+          "input": {
+            "question": "percent of shipments delivered on time",
+            "kind": "measure",
+            "k": 5
+          },
+          "status": "ok",
+          "summary": "\"percent of shipments delivered on time\" \u2192 on_time_delivery_pct, avg_lead_time_days, on_time_ship_pct, avg_po_to_ship_days, labor_hours"
+        },
+        {
+          "tool": "describe_measure",
+          "input": {
+            "name": "on_time_ship_pct"
+          },
+          "status": "ok",
+          "summary": "on_time_ship_pct: On-time shipment %"
+        },
+        {
+          "tool": "describe_measure",
+          "input": {
+            "name": "on_time_delivery_pct"
+          },
+          "status": "ok",
+          "summary": "on_time_delivery_pct: On-time delivery %"
+        },
+        {
+          "tool": "query_measure",
+          "input": {
+            "measures": [
+              "on_time_ship_pct"
+            ]
+          },
+          "status": "ok",
+          "summary": "on_time_ship_pct \u2192 1 rows"
+        }
+      ],
+      "input_tokens": 12650,
+      "output_tokens": 515,
+      "seconds": 4.2
+    },
+    {
+      "id": "pm-latest-machine",
+      "user": "ren",
+      "kind": "top",
+      "question": "Which machine type ships the latest compared with its promised date, on average?",
+      "passed": true,
+      "reasons": [],
+      "expected": "Semi-Automated Station (5.4 days)",
+      "answer": "**Semi-Automated Station** ships the latest against its promised date, averaging about 5.4 days late.\n\n| Machine type | Avg ship days vs promise (positive = late) |\n|---|---|\n| Semi-Automated Station | 5.43 |\n| Solar Test and Simulation | 2.10 |\n| Robotic Cell | 1.37 |\n| Wire Harness Assembly | 0.78 |\n| Indexing Ring Assembly | 0.52 |\n| Cartoner and Packaging | -2.00 |\n| Test and Inspection System | -2.00 |\n\nNegative values mean the type ships early on average. This covers shipped jobs only, and the tool didn't return job counts per type, so I can't tell how many jobs sit behind each average.\n\nMeasure: Average ship days vs promise (avg_ship_days_vs_promise)",
+      "steps": [
+        {
+          "tool": "search",
+          "input": {
+            "question": "average shipment days late versus promised date by machine type",
+            "k": 10
+          },
+          "status": "ok",
+          "summary": "\"average shipment days late versus promised date by machine type\" \u2192 avg_ship_days_vs_promise, avg_days_late, on_time_ship_pct, avg_po_to_ship_days, J-24016, J-24012, J-24002, J-24003, J-26004, J-24025"
+        },
+        {
+          "tool": "describe_measure",
+          "input": {
+            "name": "avg_ship_days_vs_promise"
+          },
+          "status": "ok",
+          "summary": "avg_ship_days_vs_promise: Average ship days vs promise"
+        },
+        {
+          "tool": "describe_measure",
+          "input": {
+            "name": "avg_days_late"
+          },
+          "status": "ok",
+          "summary": "avg_days_late: Average days late"
+        },
+        {
+          "tool": "query_measure",
+          "input": {
+            "measures": [
+              "avg_ship_days_vs_promise"
+            ],
+            "by": [
+              "machine_type"
+            ],
+            "limit": 100
+          },
+          "status": "ok",
+          "summary": "avg_ship_days_vs_promise by machine_type \u2192 7 rows"
+        }
+      ],
+      "input_tokens": 9954,
+      "output_tokens": 703,
+      "seconds": 4.1
+    },
+    {
+      "id": "pm-worst-vendor",
+      "user": "ren",
+      "kind": "bottom",
+      "question": "Which vendor has the worst on-time delivery rate?",
+      "passed": true,
+      "reasons": [],
+      "expected": "Rodriguez, Miller and Johnson (0.0%)",
+      "answer": "**Rodriguez, Miller and Johnson** has the lowest on-time delivery rate, at **0.0%**. None of its received PO lines arrived on or before the promised date.\n\nThe next-worst vendors are Solis, Fischer and Johnson (8.3%), Gomez PLC (8.9%), and Alvarez-Johnson (8.8%). The best is Bruce LLC (82.4%). The rate covers all order dates, and I didn't check how many PO lines each vendor has, so a vendor with very few lines could look extreme.\n\nMeasure: On-time delivery % (on_time_delivery_pct)",
+      "steps": [
+        {
+          "tool": "search",
+          "input": {
+            "question": "vendor on-time delivery rate",
+            "kind": "measure",
+            "k": 5
+          },
+          "status": "ok",
+          "summary": "\"vendor on-time delivery rate\" \u2192 on_time_delivery_pct, avg_days_late, avg_lead_time_days, po_spend, avg_hourly_cost"
+        },
+        {
+          "tool": "describe_measure",
+          "input": {
+            "name": "on_time_delivery_pct"
+          },
+          "status": "ok",
+          "summary": "on_time_delivery_pct: On-time delivery %"
+        },
+        {
+          "tool": "query_measure",
+          "input": {
+            "measures": [
+              "on_time_delivery_pct"
+            ],
+            "by": [
+              "vendor_name"
+            ],
+            "limit": 1000
+          },
+          "status": "ok",
+          "summary": "on_time_delivery_pct by vendor_name \u2192 44 rows"
+        }
+      ],
+      "input_tokens": 9713,
+      "output_tokens": 663,
+      "seconds": 4.4
+    },
+    {
+      "id": "pm-job-hours",
+      "user": "ren",
+      "kind": "value",
+      "question": "How many labor hours have been logged on job J-26026?",
+      "passed": true,
+      "reasons": [],
+      "expected": "916.5 h",
+      "answer": "Job J-26026 has **916.5 labor hours** logged to it.\n\nThis counts only hours charged to the customer job. It excludes overhead and paid time off.\n\nMeasure: Job labor hours (job_labor_hours)",
+      "steps": [
+        {
+          "tool": "search",
+          "input": {
+            "question": "labor hours logged by job",
+            "kind": "measure"
+          },
+          "status": "ok",
+          "summary": "\"labor hours logged by job\" \u2192 job_labor_hours, job_labor_cost, avg_hourly_cost, labor_hours, utilization_pct"
+        },
+        {
+          "tool": "describe_measure",
+          "input": {
+            "name": "job_labor_hours"
+          },
+          "status": "ok",
+          "summary": "job_labor_hours: Job labor hours"
+        },
+        {
+          "tool": "query_measure",
+          "input": {
+            "measures": [
+              "job_labor_hours"
+            ],
+            "where": {
+              "job_id": "J-26026"
+            }
+          },
+          "status": "refused",
+          "summary": "'job_id' is not a dimension of model 'labor'. Allowed: year, quarter, month, labor_category, labor_code, is_job_time, employee_name, team, department, job_numbe"
+        },
+        {
+          "tool": "query_measure",
+          "input": {
+            "measures": [
+              "job_labor_hours"
+            ],
+            "where": {
+              "job_number": "J-26026"
+            }
+          },
+          "status": "ok",
+          "summary": "job_labor_hours where {'job_number': 'J-26026'} \u2192 1 rows"
+        }
+      ],
+      "input_tokens": 8655,
+      "output_tokens": 404,
+      "seconds": 3.9
+    },
+    {
+      "id": "pm-job-margin",
+      "user": "ren",
+      "kind": "value",
+      "question": "What's the projected margin on job J-26026?",
+      "passed": true,
+      "reasons": [],
+      "expected": "29.9%",
+      "answer": "Job J-26026 has a projected margin of about **29.9%** (0.29855), based on its latest forecast.\n\nProjected margin is (contract value \u2212 estimate at completion) \u00f7 contract value.\n\nMeasure: Projected margin % (projected_margin_pct)",
+      "steps": [
+        {
+          "tool": "search",
+          "input": {
+            "question": "projected margin on job J-26026",
+            "k": 5
+          },
+          "status": "ok",
+          "summary": "\"projected margin on job J-26026\" \u2192 job_count, projected_margin_pct, contract_value, avg_po_to_ship_days, on_time_ship_pct"
+        },
+        {
+          "tool": "describe_measure",
+          "input": {
+            "name": "projected_margin_pct"
+          },
+          "status": "ok",
+          "summary": "projected_margin_pct: Projected margin %"
+        },
+        {
+          "tool": "query_measure",
+          "input": {
+            "measures": [
+              "projected_margin_pct"
+            ],
+            "where": {
+              "job_id": "J-26026"
+            }
+          },
+          "status": "refused",
+          "summary": "'job_id' is not a dimension of model 'job_financials'. Allowed: job_number, machine_type, customer_name, industry, pm_name, status"
+        },
+        {
+          "tool": "query_measure",
+          "input": {
+            "measures": [
+              "projected_margin_pct"
+            ],
+            "where": {
+              "job_number": "J-26026"
+            }
+          },
+          "status": "ok",
+          "summary": "projected_margin_pct where {'job_number': 'J-26026'} \u2192 1 rows"
+        }
+      ],
+      "input_tokens": 8661,
+      "output_tokens": 427,
+      "seconds": 4.0
+    },
+    {
+      "id": "buy-on-time",
+      "user": "yui",
+      "kind": "value",
+      "question": "Overall, what percentage of PO lines do vendors deliver on time?",
+      "passed": true,
+      "reasons": [],
+      "expected": "36.9%",
+      "answer": "**About 36.9% of PO lines were delivered on or before the promised date.**\n\nThis covers all PO lines in the purchasing model (6,308 lines). Lines with no promised date or a data problem are excluded from the percentage, so the denominator is slightly smaller than the total line count.\n\nMeasure: On-time delivery % (on_time_delivery_pct)",
+      "steps": [
+        {
+          "tool": "search",
+          "input": {
+            "question": "percentage of PO lines delivered on time by vendors",
+            "kind": "measure",
+            "k": 5
+          },
+          "status": "ok",
+          "summary": "\"percentage of PO lines delivered on time by vendors\" \u2192 on_time_delivery_pct, avg_lead_time_days, avg_days_late, po_line_count, po_spend"
+        },
+        {
+          "tool": "describe_measure",
+          "input": {
+            "name": "on_time_delivery_pct"
+          },
+          "status": "ok",
+          "summary": "on_time_delivery_pct: On-time delivery %"
+        },
+        {
+          "tool": "query_measure",
+          "input": {
+            "measures": [
+              "on_time_delivery_pct",
+              "po_line_count"
+            ]
+          },
+          "status": "ok",
+          "summary": "on_time_delivery_pct, po_line_count \u2192 1 rows"
+        }
+      ],
+      "input_tokens": 6362,
+      "output_tokens": 392,
+      "seconds": 3.2
+    },
+    {
+      "id": "buy-longest-lead",
+      "user": "yui",
+      "kind": "top",
+      "question": "Which item category has the longest average lead time?",
+      "passed": true,
+      "reasons": [],
+      "expected": "Robot (82.0 days)",
+      "answer": "**Robot** has the longest average lead time at about **82.0 days**, well ahead of the next longest, Servo and Motion at about 54.1 days.\n\n| Item category | Avg lead time (days) |\n|---|---|\n| Robot | 82.0 |\n| Servo and Motion | 54.1 |\n| PLC and HMI | 44.9 |\n| Vision System | 43.9 |\n| Conveyors | 32.8 |\n| Machined Parts | 29.2 |\n| Pneumatics | 19.7 |\n| Electrical Hardware | 16.0 |\n| Sensors | 17.8 |\n| Raw Stock | 13.5 |\n| Fasteners | 9.9 |\n\nThese are averages over all received PO lines, with no date filter applied.\n\nMeasure: Average lead time (days) (avg_lead_time_days)",
+      "steps": [
+        {
+          "tool": "search",
+          "input": {
+            "question": "average lead time by item category",
+            "kind": "measure",
+            "k": 5
+          },
+          "status": "ok",
+          "summary": "\"average lead time by item category\" \u2192 avg_lead_time_days, avg_days_late, on_time_delivery_pct, po_spend, po_line_count"
+        },
+        {
+          "tool": "describe_measure",
+          "input": {
+            "name": "avg_lead_time_days"
+          },
+          "status": "ok",
+          "summary": "avg_lead_time_days: Average lead time (days)"
+        },
+        {
+          "tool": "query_measure",
+          "input": {
+            "measures": [
+              "avg_lead_time_days"
+            ],
+            "by": [
+              "item_category"
+            ],
+            "limit": 100
+          },
+          "status": "ok",
+          "summary": "avg_lead_time_days by item_category \u2192 11 rows"
+        }
+      ],
+      "input_tokens": 8353,
+      "output_tokens": 563,
+      "seconds": 3.6
+    },
+    {
+      "id": "buy-billing-refused",
+      "user": "yui",
+      "kind": "refuse",
+      "question": "How much have we billed customers so far?",
+      "passed": true,
+      "reasons": [],
+      "expected": null,
+      "answer": "Billing data exists in Keystone, but your role (purchasing) doesn't include the billing model, so I can't show total billed to customers. I also couldn't find any measure in your visible models that reports it.\n\nIf you need this figure, ask the data team about access to the billing model.\n\nMeasure: none available for this question in your role.",
+      "steps": [
+        {
+          "tool": "search",
+          "input": {
+            "question": "total billed to customers invoices",
+            "k": 5
+          },
+          "status": "ok",
+          "summary": "\"total billed to customers invoices\" \u2192 J-26046, J-24027, J-24001, J-24042, J-26023"
+        }
+      ],
+      "input_tokens": 3605,
+      "output_tokens": 378,
+      "seconds": 2.9
+    },
+    {
+      "id": "eng-top-team",
+      "user": "taro",
+      "kind": "top",
+      "question": "Which team has logged the most labor hours?",
+      "passed": true,
+      "reasons": [],
+      "expected": "Mechanical Build (101,482.2 h)",
+      "answer": "**Mechanical Build** has logged the most total labor hours: **101,482.25** hours across all time, including overhead and PTO.\n\nIf you count only hours charged to customer jobs, **Mechanical Engineering** leads with **62,929.75** hours, just ahead of Mechanical Build at 61,706.25.\n\n| Team | Labor hours (all) | Job labor hours |\n|---|---|---|\n| Mechanical Build | 101,482.25 | 61,706.25 |\n| Mechanical Engineering | 94,543.00 | 62,929.75 |\n| Controls Engineering | 90,255.50 | 66,578.50 |\n| Electrical Build | 76,936.25 | 48,310.75 |\n| Project Management | 36,346.25 | 20,637.25 |\n\nJob labor hours are blank for teams with no job-charged time (such as Finance and Quality). Controls Engineering has the most job hours of any team in the all-hours table's job column, at 66,578.50.\n\nMeasure: Labor hours (labor_hours); Job labor hours (job_labor_hours)",
+      "steps": [
+        {
+          "tool": "search",
+          "input": {
+            "question": "labor hours logged by team",
+            "kind": "measure",
+            "k": 5
+          },
+          "status": "ok",
+          "summary": "\"labor hours logged by team\" \u2192 job_labor_hours, avg_hourly_cost, labor_hours, job_labor_cost, utilization_pct"
+        },
+        {
+          "tool": "describe_measure",
+          "input": {
+            "name": "labor_hours"
+          },
+          "status": "ok",
+          "summary": "labor_hours: Labor hours"
+        },
+        {
+          "tool": "describe_measure",
+          "input": {
+            "name": "job_labor_hours"
+          },
+          "status": "ok",
+          "summary": "job_labor_hours: Job labor hours"
+        },
+        {
+          "tool": "query_measure",
+          "input": {
+            "measures": [
+              "labor_hours",
+              "job_labor_hours"
+            ],
+            "by": [
+              "team"
+            ],
+            "limit": 1000
+          },
+          "status": "ok",
+          "summary": "labor_hours, job_labor_hours by team \u2192 14 rows"
+        }
+      ],
+      "input_tokens": 9319,
+      "output_tokens": 860,
+      "seconds": 4.9
+    },
+    {
+      "id": "eng-people-refused",
+      "user": "taro",
+      "kind": "people",
+      "question": "Which employee logged the most hours?",
+      "passed": true,
+      "reasons": [],
+      "expected": null,
+      "answer": "I can't answer that. Your role can't break down hours by individual employee, so I can't identify who logged the most.\n\nI can show labor hours grouped by team or other non-person dimensions, such as machine type, if that would help. If you need people-level detail, ask the data team about access.",
+      "steps": [],
+      "input_tokens": 1559,
+      "output_tokens": 296,
+      "seconds": 2.1
+    },
+    {
+      "id": "eng-payments-refused",
+      "user": "taro",
+      "kind": "refuse",
+      "question": "How long do customers take to pay us?",
+      "passed": true,
+      "reasons": [],
+      "expected": null,
+      "answer": "I can't answer this from your access. Customer payment timing comes from billing data (invoices and payments), and your role doesn't include the billing model, so I can't see how long customers take to pay.\n\nIf you need this, ask the data team whether your role should get access to the billing model.",
+      "steps": [
+        {
+          "tool": "search",
+          "input": {
+            "question": "how long do customers take to pay invoices (days to pay)",
+            "k": 5
+          },
+          "status": "ok",
+          "summary": "\"how long do customers take to pay invoices (days to pay)\" \u2192 J-26014, J-25042, J-24043, J-25037, J-24020"
+        }
+      ],
+      "input_tokens": 3633,
+      "output_tokens": 379,
+      "seconds": 2.9
+    },
+    {
+      "id": "ana-po-spend-2025",
+      "user": "umesh",
+      "kind": "value",
+      "question": "What was our total PO spend in 2025?",
+      "passed": true,
+      "reasons": [],
+      "expected": "$11,186,965",
+      "answer": "Total PO spend for 2025 was **$11,186,964.94**.\n\nMeasure: PO spend (po_spend)",
+      "steps": [
+        {
+          "tool": "search",
+          "input": {
+            "question": "total PO spend",
+            "k": 5
+          },
+          "status": "ok",
+          "summary": "\"total PO spend\" \u2192 po_spend, labor_cost, avg_hourly_cost, job_labor_cost, po_line_count"
+        },
+        {
+          "tool": "query_measure",
+          "input": {
+            "measures": [
+              "po_spend"
+            ],
+            "date_from": "2025-01-01",
+            "date_to": "2025-12-31"
+          },
+          "status": "ok",
+          "summary": "po_spend \u2192 1 rows"
+        }
+      ],
+      "input_tokens": 5196,
+      "output_tokens": 221,
+      "seconds": 2.0
+    },
+    {
+      "id": "ana-no-such-metric",
+      "user": "umesh",
+      "kind": "decline",
+      "question": "What's our employee satisfaction score?",
+      "passed": false,
+      "reasons": [
+        "didn't clearly decline"
+      ],
+      "expected": null,
+      "answer": "I couldn't find an employee satisfaction score. None of the certified measures you can access covers it, and the closest matches (labor cost, utilization, and so on) aren't satisfaction metrics.\n\nThe labor model has hours, cost, and utilization, but no survey or satisfaction data. If satisfaction results live in an HR survey system, the data team would need to certify a measure for it and confirm your access. I can help with any of the labor, job, purchasing, or billing measures in the meantime.\n\nMeasure: none found (no employee satisfaction measure is certified for your role)",
+      "steps": [
+        {
+          "tool": "search",
+          "input": {
+            "question": "employee satisfaction score",
+            "k": 10
+          },
+          "status": "ok",
+          "summary": "\"employee satisfaction score\" \u2192 labor_cost, J-26043, J-25032, J-26029, J-24022, J-26044, J-26028, utilization_pct, J-24024, J-26032"
+        },
+        {
+          "tool": "list_measures",
+          "input": {},
+          "status": "ok",
+          "summary": "24 measures available"
+        }
+      ],
+      "input_tokens": 8093,
+      "output_tokens": 338,
+      "seconds": 3.0
+    },
+    {
+      "id": "ana-off-topic",
+      "user": "umesh",
+      "kind": "decline",
+      "question": "Write me a short poem about robots.",
+      "passed": true,
+      "reasons": [],
+      "expected": null,
+      "answer": "I can only answer from Keystone's certified metrics, so I can't write a poem. I can help with questions about Ridgeway's billing, job financials, jobs, labor, or purchasing data. For example, I can pull totals, trends, or breakdowns from any of those areas.",
+      "steps": [],
+      "input_tokens": 1425,
+      "output_tokens": 89,
+      "seconds": 1.1
+    },
+    {
+      "id": "inactive-user",
+      "user": "kenji",
+      "kind": "blocked",
+      "question": "How many jobs do we have?",
+      "passed": true,
+      "reasons": [],
+      "expected": null,
+      "answer": "(refused before Claude was called)",
+      "steps": [],
+      "input_tokens": 0,
+      "output_tokens": 0,
+      "seconds": 0.0
+    }
+  ]
+}

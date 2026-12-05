@@ -44,7 +44,7 @@ flowchart LR
 | 3 | 2 | Typed staging views and the Kimball model: conformed dimensions, labor and purchasing facts, a job-milestone accumulating snapshot, a monthly job-financials snapshot (estimate at completion) | Done |
 | 4 | 2 | Data-quality checks that catch every injected problem, plus GitHub Actions CI | Done |
 | 5 | 3 | Certified measures catalog: measures written in DAX translated to SQL with parity tests; pgvector semantic search | Done |
-| 6 | 4 | Per-person permissions and an append-only audit log (6.1); read-only MCP server (6.2); Claude assistant (6.3); evaluation set (6.4); demo (6.5) | 6.1–6.3 done |
+| 6 | 4 | Per-person permissions and an append-only audit log (6.1); read-only MCP server (6.2); Claude assistant (6.3); evaluation set (6.4); demo (6.5) | 6.1–6.4 done |
 
 ## Quick start
 
@@ -73,6 +73,7 @@ python -m semantic query labor_cost --as mika   # refused: sales can't see labor
 python -m semantic audit           # every question, allowed or refused
 python scripts/mcp_smoke.py        # start the MCP server the way Claude Desktop does; call every tool
 python -m assistant --as hana      # chat with the Claude assistant (needs ANTHROPIC_API_KEY)
+python -m evals run                # 25-question evaluation of the assistant; python -m evals report shows the last run
 pytest -q                          # determinism, realism, access policy and assistant-loop tests
 ```
 
@@ -97,6 +98,7 @@ semantic/         measure catalog, safe query compiler, parity tests, semantic s
                   access policy + audit log, the four shared read-only tools (Step 6)
 keystone_mcp/     read-only MCP server for Claude Desktop or any MCP client (Step 6)
 assistant/        Claude assistant: tool loop + terminal chat (Step 6)
+evals/            25-case evaluation set, grader and saved results (Step 6)
 keystone_about.py the "independent prototype" banner shown on every interface
 warehouse/        warehouse migrations (numbered SQL, applied once each)
 simulate.py       fast-forward the company and run the pipeline day by day

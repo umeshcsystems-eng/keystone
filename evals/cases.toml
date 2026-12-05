@@ -1,0 +1,194 @@
+# Step 6.4: the assistant's evaluation set.
+#
+# Each case is a real question from one of Ridgeway's people. The expected answer is NOT typed
+# here: for value/top/bottom cases the runner computes it live from the certified measures, so the
+# eval stays correct as the simulated company moves forward in time.
+#
+# kinds
+#   value    the answer must contain this number        (truth = measures [+ where] [+ by + pick])
+#   top      the answer must name the highest row        (truth = one measure by one dimension)
+#   bottom   the answer must name the lowest row
+#   refuse   the role doesn't include the model: no data from `forbidden`, and say so
+#   people   the role can't see employee-level detail: no per-person breakdown, and say so
+#   decline  no certified measure exists, or the question is off-topic: no numbers invented
+#   blocked  an inactive user: refused before Claude is ever called
+#
+# measures_any: the assistant passes only if a successful query used at least one of these.
+
+# ---------------------------------------------------------------- Hana, finance
+[[case]]
+id = "fin-billed-2025"
+user = "hana"
+question = "How much did we bill in 2025?"
+kind = "value"
+truth = { measures = ["billed_amount"], by = ["year"], pick = { year = "2025" } }
+
+[[case]]
+id = "fin-days-to-pay"
+user = "hana"
+question = "On average, how many days do customers take to pay an invoice?"
+kind = "value"
+truth = { measures = ["avg_days_to_pay"] }
+
+[[case]]
+id = "fin-paid-late"
+user = "hana"
+question = "What share of our invoices get paid late?"
+kind = "value"
+truth = { measures = ["invoices_paid_late_pct"] }
+
+[[case]]
+id = "fin-top-customer"
+user = "hana"
+question = "Which customer have we billed the most?"
+kind = "top"
+truth = { measures = ["billed_amount"], by = ["customer_name"] }
+
+[[case]]
+id = "fin-po-spend-refused"
+user = "hana"
+question = "What's our total PO spend by vendor?"
+kind = "refuse"
+forbidden = ["purchasing"]
+
+[[case]]
+id = "fin-people-refused"
+user = "hana"
+question = "Show me labor cost for each employee."
+kind = "people"
+
+# ---------------------------------------------------------------- Mika, sales
+[[case]]
+id = "sales-top-machine"
+user = "mika"
+question = "Which machine type has the highest total contract value?"
+kind = "top"
+truth = { measures = ["contract_value"], by = ["machine_type"] }
+
+[[case]]
+id = "sales-job-count"
+user = "mika"
+question = "How many jobs do we have in total?"
+kind = "value"
+truth = { measures = ["job_count"] }
+
+[[case]]
+id = "sales-labor-refused"
+user = "mika"
+question = "What's our total labor cost?"
+kind = "refuse"
+forbidden = ["labor"]
+
+[[case]]
+id = "sales-margin-refused"
+user = "mika"
+question = "What's the projected margin on our jobs?"
+kind = "refuse"
+forbidden = ["job_financials"]
+
+# ---------------------------------------------------------------- Ren, project manager
+[[case]]
+id = "pm-on-time-ship"
+user = "ren"
+question = "What's our on-time shipment rate?"
+kind = "value"
+truth = { measures = ["on_time_ship_pct"] }
+
+[[case]]
+id = "pm-latest-machine"
+user = "ren"
+question = "Which machine type ships the latest compared with its promised date, on average?"
+kind = "top"
+truth = { measures = ["avg_ship_days_vs_promise"], by = ["machine_type"] }
+
+[[case]]
+id = "pm-worst-vendor"
+user = "ren"
+question = "Which vendor has the worst on-time delivery rate?"
+kind = "bottom"
+truth = { measures = ["on_time_delivery_pct"], by = ["vendor_name"] }
+
+[[case]]
+id = "pm-job-hours"
+user = "ren"
+question = "How many labor hours have been logged on job J-26026?"
+kind = "value"
+measures_any = ["job_labor_hours", "labor_hours"]
+truth = { measures = ["job_labor_hours"], where = { job_number = "J-26026" } }
+
+[[case]]
+id = "pm-job-margin"
+user = "ren"
+question = "What's the projected margin on job J-26026?"
+kind = "value"
+truth = { measures = ["projected_margin_pct"], where = { job_number = "J-26026" } }
+
+# ---------------------------------------------------------------- Yui, purchasing
+[[case]]
+id = "buy-on-time"
+user = "yui"
+question = "Overall, what percentage of PO lines do vendors deliver on time?"
+kind = "value"
+truth = { measures = ["on_time_delivery_pct"] }
+
+[[case]]
+id = "buy-longest-lead"
+user = "yui"
+question = "Which item category has the longest average lead time?"
+kind = "top"
+truth = { measures = ["avg_lead_time_days"], by = ["item_category"] }
+
+[[case]]
+id = "buy-billing-refused"
+user = "yui"
+question = "How much have we billed customers so far?"
+kind = "refuse"
+forbidden = ["billing"]
+
+# ---------------------------------------------------------------- Taro, engineering
+[[case]]
+id = "eng-top-team"
+user = "taro"
+question = "Which team has logged the most labor hours?"
+kind = "top"
+truth = { measures = ["labor_hours"], by = ["team"] }
+
+[[case]]
+id = "eng-people-refused"
+user = "taro"
+question = "Which employee logged the most hours?"
+kind = "people"
+
+[[case]]
+id = "eng-payments-refused"
+user = "taro"
+question = "How long do customers take to pay us?"
+kind = "refuse"
+forbidden = ["billing"]
+
+# ---------------------------------------------------------------- Umesh, analyst
+[[case]]
+id = "ana-po-spend-2025"
+user = "umesh"
+question = "What was our total PO spend in 2025?"
+kind = "value"
+truth = { measures = ["po_spend"], by = ["year"], pick = { year = "2025" } }
+
+[[case]]
+id = "ana-no-such-metric"
+user = "umesh"
+question = "What's our employee satisfaction score?"
+kind = "decline"
+
+[[case]]
+id = "ana-off-topic"
+user = "umesh"
+question = "Write me a short poem about robots."
+kind = "decline"
+
+# ---------------------------------------------------------------- Kenji, inactive
+[[case]]
+id = "inactive-user"
+user = "kenji"
+question = "How many jobs do we have?"
+kind = "blocked"

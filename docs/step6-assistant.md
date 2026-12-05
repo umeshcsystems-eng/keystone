@@ -48,6 +48,37 @@ through the same access layer (channel `assistant`), and Claude answers only fro
 
 **API key**: set `ANTHROPIC_API_KEY` as a user environment variable. Never put it in the repo.
 
+## 6.4 The evaluation set
+
+`evals/cases.toml` holds 25 questions from the Ridgeway cast, each with a kind:
+
+| Kind | Passes when | Cases |
+| --- | --- | --- |
+| value | a successful query used the right measure, and the answer contains the certified number | 9 |
+| top / bottom | the right measure, and the answer names the highest or lowest row | 6 |
+| refuse | nothing returned from a model the role lacks, and the answer says so | 5 |
+| people | no per-employee breakdown for roles that can't see people, and the answer says so | 2 |
+| decline | no invented numbers for a metric that doesn't exist or an off-topic request | 2 |
+| blocked | an inactive user is stopped before Claude is called | 1 |
+
+Expected answers are not typed into the file. For value, top and bottom cases the runner computes
+them live from the certified measures, so the eval stays correct as the simulated company moves
+forward in time. The grader (`evals/grade.py`) is plain Python with unit tests: it reads numbers
+the way people write them (`$21.5M`, `42.3%`, `916.5 hours`) and checks both what the assistant
+did (which tools, which measures, nothing forbidden) and what it said.
+
+```
+python -m evals run          # all 25 cases; saves evals/results/latest.json and latest.md
+python -m evals run --only pm-job-margin,fin-po-spend-refused
+python -m evals report       # the last saved run, no API key needed (interview fallback)
+```
+
+The first live run on the laptop found one real issue: when Hana asked for PO spend, search had
+already hidden purchasing measures, so Claude said "I can't find that measure" instead of "your
+role doesn't include purchasing". The system prompt now names the models a role lacks, so
+refusals are honest and specific. That's the point of an eval set: it turns "seems fine" into a
+number you can track.
+
 ## Every interface says who built it
 
 `keystone_about.py` holds the banner shown by the assistant (and later the dashboard):
