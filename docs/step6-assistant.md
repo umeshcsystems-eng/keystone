@@ -86,6 +86,13 @@ that's the point of an eval set: it turns "seems fine" into a number you can tra
 `python -m evals run --only …` saves to `partial.json`/`partial.md`, so a quick rerun of a few
 cases never overwrites the full run in `latest.*`.
 
+## 6.5 Polish and demo
+
+The README now leads with a results table (every number links to the command that proves it),
+an updated architecture diagram, design decisions, and what I'd build next.
+`docs/demo-script.md` is a five-minute live walkthrough with what to say at each step, fallbacks
+for when the network or Docker misbehaves, and answers to the questions interviewers usually ask.
+
 ## Every interface says who built it
 
 `keystone_about.py` holds the banner shown by the assistant (and later the dashboard):

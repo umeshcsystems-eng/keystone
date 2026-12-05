@@ -9,75 +9,122 @@
 > Designed and built from scratch by **Umesh Chandra Bandla**, December 2026. The commit history shows it built step by step.
 > *Synthetic data only. Not affiliated with or endorsed by SDC.*
 
-Keystone models the data work of a custom-automation machine builder: every machine is a one-off project that is quoted, designed, purchased, built, tested and supported. The business runs on project data such as bills of material, purchase orders, labor hours, schedules and cost forecasts. Keystone copies that data out of the source systems, loads it into a PostgreSQL warehouse with a Kimball dimensional model, publishes a catalog of certified business measures, and puts a Claude assistant on top that answers questions only from certified data, with per-person permissions, audit logging and an evaluation set.
+Keystone follows one idea from source system to AI answer: **a number is only useful if everyone gets the same one,
+and can prove where it came from.** It simulates a custom-machine builder's ERP and timesheets, copies the data
+incrementally into a PostgreSQL warehouse, models it Kimball-style, proves it with tests, publishes certified
+business measures, and puts a Claude assistant on top that can only answer from those measures, for the people
+allowed to see them, with every question audited.
 
-> All data is synthetic. The company, **Ridgeway Automation Co.**, is fictional; its shape (teams, machine platforms, cost structure, project lifecycle) is modeled on how custom-automation builders describe their business publicly.
+## Results
+
+| What | Proof | Where |
+| --- | --- | --- |
+| Whole platform rebuilds from empty databases | **~35 s** in CI on every push, 9 stages | `scripts/ci.sh` |
+| Planted data problems caught | **1,702 of 1,702**, **0 false alarms**, graded against an answer key | `python -m loaders dq --verify` |
+| Re-running a load changes nothing | **0 new rows** on a second run (idempotent) | CI stage 4 |
+| Certified measures match their Power BI (DAX) definitions | **24 of 24**, across 6,940 groups | `python -m semantic parity` |
+| AI assistant evaluation | **25 of 25** (answers, refusals, no invented numbers) | [`evals/results/latest.md`](evals/results/latest.md) |
+| Every question audited, history can't be rewritten | append-only audit log; `UPDATE`/`DELETE`/`TRUNCATE` refused | `python -m semantic audit` |
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    subgraph Sources["Source systems (simulated)"]
-        ERP[(ERP<br/>Postgres)]
-        TK[/Timekeeping<br/>daily CSV files/]
+    subgraph Sources["1 · Source systems (simulated)"]
+        ERP[(ERP<br/>12 tables)]
+        TK[/Timesheets<br/>daily CSV/]
     end
-    subgraph WH["Warehouse (Postgres + pgvector)"]
-        RAW[raw<br/>exact copies]
-        STG[staging<br/>typed, cleaned views]
-        DW[marts<br/>Kimball facts + dims]
-        SEM[semantic<br/>certified measures]
-        OPS[ops<br/>run log, health, DQ results]
+    subgraph WH["Warehouse · Postgres + pgvector"]
+        RAW[raw<br/>every version]
+        STG[staging<br/>typed, flagged]
+        DW[marts<br/>Kimball star]
+        SEM[semantic<br/>24 certified measures]
     end
-    ERP -- hourly incremental copy --> RAW
-    TK -- daily file load --> RAW
-    RAW --> STG --> DW --> SEM
-    SEM --> MCP[Read-only MCP server<br/>permissions + audit log]
-    MCP --> AI[Claude assistant<br/>+ evaluation set]
+    subgraph Guard["Guards"]
+        DQ[27 data tests<br/>18 health checks<br/>CI]
+        ACC[access policy<br/>+ audit log]
+    end
+    ERP -- "2 · incremental copy<br/>(watermarks)" --> RAW
+    TK -- "file manifest<br/>(checksums)" --> RAW
+    RAW -- 3 --> STG --> DW --> SEM
+    DQ -. "4 · proves" .-> DW
+    SEM -- "5 · safe compiler<br/>READ ONLY role" --> ACC
+    ACC --> TOOLS[4 read-only tools]
+    TOOLS --> MCP[MCP server<br/>Claude Desktop]
+    TOOLS --> AI["6 · Claude assistant"]
+    AI --> EV[25-case eval set]
 ```
 
-## Build plan (4 days)
+## Build steps
 
-| Step | Day | What gets built | Status |
-| --- | --- | --- | --- |
-| 1 | 1 | Simulated source systems: ERP database + daily timekeeping files, with deliberate data-quality problems | Done |
-| 2 | 1 | Raw-layer loaders: hourly incremental ERP copy (watermarks), daily file loads, run tracking, health checks | Done |
-| 3 | 2 | Typed staging views and the Kimball model: conformed dimensions, labor and purchasing facts, a job-milestone accumulating snapshot, a monthly job-financials snapshot (estimate at completion) | Done |
-| 4 | 2 | Data-quality checks that catch every injected problem, plus GitHub Actions CI | Done |
-| 5 | 3 | Certified measures catalog: measures written in DAX translated to SQL with parity tests; pgvector semantic search | Done |
-| 6 | 4 | Per-person permissions and an append-only audit log (6.1); read-only MCP server (6.2); Claude assistant (6.3); evaluation set (6.4); demo (6.5) | 6.1–6.4 done |
+Every step is its own commit, in order; `docs/` has the notes for each.
 
-## Quick start
+| Step | What got built | Notes |
+| --- | --- | --- |
+| 1 | Simulated ERP + daily timesheet files for **Ridgeway Automation**, with 10 kinds of planted data problems and an answer key | [step 1](docs/step1-source-systems.md) |
+| 2 | Incremental ERP loader (watermarks, 1-hour lookback, atomic commits), file loader (manifest, checksums), run log, 18 health checks | [step 2](docs/step2-raw-loaders.md) |
+| 3 | Typed staging (latest version wins, flag never delete, quarantine) and a Kimball model: dimensions, facts, an accumulating milestone snapshot, a monthly estimate-at-completion snapshot | [step 3](docs/step3-staging-and-model.md) |
+| 4 | 27 data tests + 5 monitors graded against the answer key; GitHub Actions CI from empty databases | [step 4](docs/step4-data-quality-and-ci.md) |
+| 5 | Certified measure catalog: DAX translated to SQL with parity tests, a safe query compiler, pgvector semantic search | [step 5](docs/step5-semantic-layer.md) |
+| 6 | Per-person permissions and an append-only audit log; a read-only MCP server; a Claude assistant; a 25-case evaluation set | [step 6](docs/step6-assistant.md) |
+| 7 | Dashboard on the same certified measures | next |
 
-Requirements: Docker Desktop, Python 3.11+, git.
+## Try it
+
+Requirements: Docker Desktop, Python 3.11+, git. For the assistant, an `ANTHROPIC_API_KEY` environment variable.
 
 ```bash
 python -m venv .venv
-source .venv/bin/activate          # Windows: .venv\Scripts\activate
+source .venv/bin/activate              # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
+docker compose up -d --wait            # Postgres (port 5433) with the erp and warehouse databases
 
-docker compose up -d --wait        # Postgres with the erp and warehouse databases
-python -m generator init           # create the ERP tables
-python -m generator run --as-of 2026-11-30   # load ~3 years of history (a few seconds)
-
-python -m loaders migrate          # create the warehouse tables
-python -m loaders cycle            # load ERP + timekeeping, rebuild the marts, run health checks
-python simulate.py --days 7        # fast-forward a week, running the pipeline after each day
-python -m loaders runs             # the run log
-python -m loaders dq --verify      # data-quality tests + proof every planted problem is caught
-python -m semantic sync            # certified measures + search documents into the warehouse
-python -m semantic parity          # prove every SQL measure equals its DAX definition
-python -m semantic query on_time_delivery_pct --by vendor_name --where item_category=Robot
-python -m semantic search "which suppliers deliver late"
-python -m semantic users           # who may see which models (Step 6)
-python -m semantic query labor_cost --as mika   # refused: sales can't see labor cost
-python -m semantic audit           # every question, allowed or refused
-python scripts/mcp_smoke.py        # start the MCP server the way Claude Desktop does; call every tool
-python -m assistant --as hana      # chat with the Claude assistant (needs ANTHROPIC_API_KEY)
-python -m evals run                # 25-question evaluation of the assistant; python -m evals report shows the last run
-pytest -q                          # determinism, realism, access policy and assistant-loop tests
+python -m generator init               # create the ERP
+python -m generator run --as-of 2026-11-30    # ~3 years of company history, a few seconds
+python -m loaders migrate              # warehouse tables, roles and audit log
+python -m loaders cycle                # load, rebuild the marts, run health checks
+python -m loaders dq --verify          # data tests + proof every planted problem is caught
+python -m semantic sync                # certified measures + search documents
 ```
 
-Postgres listens on port **5433** on your machine (5432 inside the container), so it can run next to another local Postgres. Connection settings come from `ERP_DSN`, `WAREHOUSE_DSN` and `LANDING_DIR` if set (see `.env.example`).
+Then the parts worth seeing:
+
+```bash
+python -m semantic query on_time_delivery_pct --by vendor_name --where item_category=Robot
+python -m semantic query labor_cost --as mika          # refused: sales can't see labor cost
+python -m semantic audit                               # every question, allowed or refused
+python scripts/mcp_smoke.py                            # the MCP server, started like Claude Desktop starts it
+python -m assistant --as hana                          # chat with the assistant as Hana from finance
+python -m evals report                                 # the last evaluation run (no API key needed)
+bash scripts/ci.sh                                     # everything, from empty databases
+```
+
+A five-minute walkthrough for presenting it live is in [docs/demo-script.md](docs/demo-script.md).
+
+## Design decisions
+
+* **Simulated, not scraped.** No public dataset links quotes, parts, timesheets and schedules for custom
+  machines, and real company data is private. A deterministic simulator (seed 1998) gives realistic patterns,
+  planted problems with an answer key, and identical numbers on every machine.
+* **Copy only what changed.** Watermarks with a lookback window, unique keys that make reloads harmless, and
+  rows + watermark + run status committed together. The second run of the same day loads zero rows.
+* **Flag, never delete.** Bad rows are kept with a reason in a quarantine view, so they can be fixed, counted
+  and traced to the source file and line.
+* **One definition per number.** Measures live in a catalog with their DAX, their SQL and a parity test.
+  Dashboards and the assistant both read the catalog, so they can't disagree.
+* **The AI never writes SQL.** It chooses catalog names through four read-only tools. Three guards sit behind
+  them: a role policy, a compiler that only accepts catalog names, and a database role that can only read the
+  semantic layer. There is no "run SQL" tool to misuse.
+* **Measure the assistant.** A 25-case eval with live ground truth checks numbers, refusals and declines. The
+  first run scored 24 of 25; the miss was the grader being too strict, which was fixed and pinned with a
+  regression test.
+
+## What I'd do next
+
+* Step 7: an operations / finance / data-health dashboard on the same certified measures.
+* Run the cycle on a scheduler (Airflow or Dagster) instead of the simulator loop, with alerts to Teams.
+* Replace `--as` with real sign-in (SSO) so the assistant knows who's asking without being told.
+* More eval cases from real user questions, tracked over time and across models.
 
 ## The fictional company
 
@@ -86,28 +133,26 @@ Postgres listens on port **5433** on your machine (5432 inside the container), s
 | People | ~97 employees in 14 teams across Engineering, Shop, Project Management, Growth and Sales, Finance, Operations |
 | Work | ~42 custom machines a year across 7 machine types, $150k to $1.5M each |
 | History | ERP went live 1 Jan 2024; the simulation runs forward from there |
-| Built-in cause and effect | engineering overruns delay design release; one chronically late vendor per part category delays builds; late shipments delay invoices and cash; project managers' early estimate-to-complete figures are optimistic |
+| Built-in cause and effect | engineering overruns delay design release; one chronically late vendor per part category delays builds; late shipments delay invoices and cash; project managers' early estimates are optimistic |
 
 ## Repository layout
 
 ```
-generator/        simulator for the source systems (Step 1)
-source_erp/       ERP schema
-loaders/          warehouse loaders, run log, health checks, build, data quality (Steps 2-4)
-semantic/         measure catalog, safe query compiler, parity tests, semantic search (Step 5);
-                  access policy + audit log, the four shared read-only tools (Step 6)
-keystone_mcp/     read-only MCP server for Claude Desktop or any MCP client (Step 6)
-assistant/        Claude assistant: tool loop + terminal chat (Step 6)
-evals/            25-case evaluation set, grader and saved results (Step 6)
-keystone_about.py the "independent prototype" banner shown on every interface
-warehouse/        warehouse migrations (numbered SQL, applied once each)
-simulate.py       fast-forward the company and run the pipeline day by day
-scripts/ci.sh     the whole project from an empty database (what CI runs)
-.github/          GitHub Actions workflow
-infra/            database bootstrap
-tests/            automated tests
-docs/             step-by-step build notes
-data/             generated files (git-ignored; recreate any time from the seed)
+generator/          simulator for the source systems (Step 1)
+source_erp/         ERP schema
+loaders/            warehouse loaders, run log, health checks, mart build, data quality (Steps 2-4)
+warehouse/          warehouse migrations (numbered SQL, applied once each, checksummed)
+semantic/           measure catalog, safe compiler, parity, search (Step 5); access policy, audit log
+                    and the four shared read-only tools (Step 6)
+keystone_mcp/       read-only MCP server for Claude Desktop or any MCP client (Step 6)
+assistant/          Claude assistant: tool loop + terminal chat (Step 6)
+evals/              25-case evaluation set, grader and saved results (Step 6)
+keystone_about.py   the "independent prototype" banner shown on every interface
+simulate.py         fast-forward the company and run the pipeline day by day
+scripts/            ci.sh (the whole project from empty databases), mcp_smoke.py
+tests/              unit tests: determinism, realism, access policy, assistant loop, grader
+docs/               step-by-step build notes and the demo script
 ```
 
-See `docs/` for detailed notes on each step: what was built, why, and the trade-offs.
+---
+*KEYSTONE · an independent working prototype by Umesh Chandra Bandla. Synthetic data only. Not affiliated with or endorsed by SDC.*
