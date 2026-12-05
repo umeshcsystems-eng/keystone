@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Keystone · certified metrics assistant</title>
+  <link rel="icon" href="/static/keystone.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="/static/app.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="/" aria-label="Keystone home">
+      <img src="/static/keystone.svg" alt="" width="30" height="30">
+      <span class="brand-text">
+        <span class="brand-name">Keystone</span>
+        <span class="brand-tag">Certified metrics assistant</span>
+      </span>
+    </a>
+    <div class="top-actions">
+      <button id="newChat" class="ghost" type="button">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        New chat
+      </button>
+      <label class="viewas">
+        <span class="viewas-label">Viewing as</span>
+        <span class="person">
+          <span class="avatar" id="avatar">·</span>
+          <select id="person" aria-label="Choose whose permissions to use"></select>
+        </span>
+      </label>
+    </div>
+  </header>
+
+  <div class="ribbon">
+    <span class="ribbon-pill">Independent prototype</span>
+    <span>Designed and built from scratch by <strong>Umesh Chandra Bandla</strong></span>
+    <span class="ribbon-dot">·</span>
+    <span class="ribbon-quiet">Synthetic data · not affiliated with or endorsed by SDC</span>
+  </div>
+
+  <main id="scroll">
+    <div class="thread" id="thread">
+      <section class="hero" id="hero">
+        <div class="banner" id="banner">
+          <p class="banner-title" id="bannerTitle">KEYSTONE · an independent working prototype</p>
+          <p class="banner-body" id="bannerBody"></p>
+          <p class="banner-fine" id="bannerFine"></p>
+        </div>
+        <h1>Ask Ridgeway’s numbers anything.</h1>
+        <p class="hero-sub">Every answer comes from a certified measure, limited to what your role may see,
+          and every question is written to an audit log.</p>
+        <div class="role-card" id="roleCard"></div>
+        <div class="notice" id="notice" hidden></div>
+        <div class="suggestions" id="suggestions"></div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="dock">
+    <form id="composer" class="composer" autocomplete="off">
+      <textarea id="input" rows="1" maxlength="2000"
+        placeholder="Ask about jobs, hours, purchasing, billing or margins…"></textarea>
+      <button id="send" type="submit" aria-label="Send">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+      </button>
+    </form>
+    <p class="fine" id="fine">Answers use only certified measures. Enter to send, Shift+Enter for a new line.</p>
+  </footer>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

@@ -36,6 +36,7 @@ class Step:
     input: dict
     status: str            # "ok" or "refused"
     summary: str
+    detail: dict | None = None   # for query_measure: the certified SQL and the first rows ("how I got this")
 
 
 @dataclass
@@ -93,6 +94,22 @@ def summarize(name: str, args: dict, result: dict | None, refusal: str | None) -
     return f"{len(result.get('measures', []))} measures available"
 
 
+def query_detail(result: dict) -> dict:
+    return {"measures": [m["name"] for m in result.get("measures", [])], "sql": result.get("sql"),
+            "params": result.get("params"), "columns": result.get("columns"),
+            "rows": result.get("rows", [])[:20], "row_count": result.get("row_count")}
+
+
+def _create(client, on_text, **request):
+    """One model call. With on_text, stream the reply so text appears as it's written."""
+    if on_text is None:
+        return client.messages.create(**request)
+    with client.messages.stream(**request) as stream:
+        for piece in stream.text_stream:
+            on_text(piece)
+        return stream.get_final_message()
+
+
 def load_principal(user: str) -> access.Principal:
     with db.warehouse() as conn:
         conn.autocommit = True
@@ -102,8 +119,14 @@ def load_principal(user: str) -> access.Principal:
 def ask(question: str, user: str, history: list | None = None, *, client=None, model: str | None = None,
         channel: str = "assistant", principal: access.Principal | None = None,
         run_tool: Callable[[str, dict, str, str], dict] = tools.call,
-        on_step: Callable[[Step], None] | None = None) -> Answer:
-    """Answer one question for one person. Pass history (Answer.messages) to continue a conversation."""
+        on_step: Callable[[Step], None] | None = None,
+        on_text: Callable[[str], None] | None = None,
+        on_turn: Callable[[], None] | None = None) -> Answer:
+    """Answer one question for one person. Pass history (Answer.messages) to continue a conversation.
+
+    on_step is called after each tool call; on_text streams the reply as it's written; on_turn is
+    called when Claude finishes a turn by asking for tools (any text so far was a preamble).
+    """
     if client is None:
         import anthropic
         client = anthropic.Anthropic()          # reads ANTHROPIC_API_KEY from the environment
@@ -113,14 +136,16 @@ def ask(question: str, user: str, history: list | None = None, *, client=None, m
     answer = Answer(text="", model=model)
 
     for _ in range(MAX_STEPS):
-        resp = client.messages.create(model=model, max_tokens=1500, system=system_prompt(p),
-                                      tools=tools.SPECS, messages=messages)
+        resp = _create(client, on_text, model=model, max_tokens=1500, system=system_prompt(p),
+                       tools=tools.SPECS, messages=messages)
         answer.input_tokens += resp.usage.input_tokens
         answer.output_tokens += resp.usage.output_tokens
         messages.append({"role": "assistant", "content": resp.content})
         if resp.stop_reason != "tool_use":
             answer.text = "".join(b.text for b in resp.content if b.type == "text").strip()
             break
+        if on_turn:
+            on_turn()
 
         results = []
         for block in resp.content:
@@ -132,7 +157,8 @@ def ask(question: str, user: str, history: list | None = None, *, client=None, m
                 content, is_error, status, refusal = json.dumps(out, default=str), False, "ok", None
             except tools.ToolRefused as exc:
                 out, content, is_error, status, refusal = None, str(exc), True, "refused", str(exc)
-            step = Step(block.name, args, status, summarize(block.name, args, out, refusal))
+            step = Step(block.name, args, status, summarize(block.name, args, out, refusal),
+                        detail=query_detail(out) if block.name == "query_measure" and out else None)
             answer.steps.append(step)
             if on_step:
                 on_step(step)

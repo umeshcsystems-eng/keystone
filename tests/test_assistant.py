@@ -82,3 +82,39 @@ def test_history_continues_the_conversation():
     claude = FakeClaude(([text("Again")], "end_turn"))
     agent.ask("and now?", "hana", history=first.messages, client=claude, principal=HANA, run_tool=fake_tools)
     assert len(claude.calls[0]["messages"]) == 3
+
+
+class StreamingClaude(FakeClaude):
+    """Same script, but through the streaming API the web chat uses."""
+
+    def stream(self, **kwargs):
+        resp = self.create(**kwargs)
+        pieces = [b.text for b in resp.content if b.type == "text"]
+        return NS(__enter__=lambda: NS(text_stream=pieces, get_final_message=lambda: resp),
+                  __exit__=lambda *a: False)
+
+
+class _Ctx:
+    def __init__(self, inner):
+        self.inner = inner
+
+    def __enter__(self):
+        return self.inner.__enter__()
+
+    def __exit__(self, *a):
+        return False
+
+
+def test_streaming_reports_text_turns_and_tool_details():
+    claude = StreamingClaude(
+        ([text("Let me check."), tool_use("t1", "query_measure", {"measures": ["billed_amount"], "by": ["year"]})],
+         "tool_use"),
+        ([text("We billed $3 in 2026.")], "end_turn"),
+    )
+    claude.stream = lambda **kw: _Ctx(StreamingClaude.stream(claude, **kw))
+    seen, turns = [], []
+    a = agent.ask("bill?", "hana", client=claude, principal=HANA, run_tool=fake_tools,
+                  on_text=seen.append, on_turn=lambda: turns.append(1))
+    assert seen == ["Let me check.", "We billed $3 in 2026."] and turns == [1]
+    assert a.text == "We billed $3 in 2026."
+    assert a.steps[0].detail["rows"] == [[2024, 1.0], [2025, 2.0], [2026, 3.0]]

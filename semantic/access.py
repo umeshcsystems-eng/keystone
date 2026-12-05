@@ -31,7 +31,7 @@ from . import search as s
 from .catalog import Catalog
 
 PEOPLE_DIMENSIONS = frozenset({"employee_name"})
-CHANNELS = ("cli", "mcp", "assistant", "eval")
+CHANNELS = ("cli", "mcp", "assistant", "eval", "web")
 
 
 class AccessDenied(Exception):

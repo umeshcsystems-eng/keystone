@@ -19,7 +19,7 @@ allowed to see them, with every question audited.
 
 | What | Proof | Where |
 | --- | --- | --- |
-| Whole platform rebuilds from empty databases | **~35 s** in CI on every push, 9 stages | `scripts/ci.sh` |
+| Whole platform rebuilds from empty databases | **~35 s** in CI on every push, 10 stages | `scripts/ci.sh` |
 | Planted data problems caught | **1,702 of 1,702**, **0 false alarms**, graded against an answer key | `python -m loaders dq --verify` |
 | Re-running a load changes nothing | **0 new rows** on a second run (idempotent) | CI stage 4 |
 | Certified measures match their Power BI (DAX) definitions | **24 of 24**, across 6,940 groups | `python -m semantic parity` |
@@ -53,6 +53,7 @@ flowchart LR
     TOOLS --> MCP[MCP server<br/>Claude Desktop]
     TOOLS --> AI["6 · Claude assistant"]
     AI --> EV[25-case eval set]
+    AI --> WEB["7 · Web chat"]
 ```
 
 ## Build steps
@@ -67,7 +68,7 @@ Every step is its own commit, in order; `docs/` has the notes for each.
 | 4 | 27 data tests + 5 monitors graded against the answer key; GitHub Actions CI from empty databases | [step 4](docs/step4-data-quality-and-ci.md) |
 | 5 | Certified measure catalog: DAX translated to SQL with parity tests, a safe query compiler, pgvector semantic search | [step 5](docs/step5-semantic-layer.md) |
 | 6 | Per-person permissions and an append-only audit log; a read-only MCP server; a Claude assistant; a 25-case evaluation set | [step 6](docs/step6-assistant.md) |
-| 7 | Dashboard on the same certified measures | next |
+| 7 | Web chat with streaming answers, role switcher and "how I got this" (7.1); dashboards on the same measures (7.2) | [step 7](docs/step7-web.md) |
 
 ## Try it
 
@@ -95,6 +96,7 @@ python -m semantic query labor_cost --as mika          # refused: sales can't se
 python -m semantic audit                               # every question, allowed or refused
 python scripts/mcp_smoke.py                            # the MCP server, started like Claude Desktop starts it
 python -m assistant --as hana                          # chat with the assistant as Hana from finance
+python -m web                                          # the same assistant in the browser: http://127.0.0.1:8000
 python -m evals report                                 # the last evaluation run (no API key needed)
 bash scripts/ci.sh                                     # everything, from empty databases
 ```
@@ -120,7 +122,7 @@ bash scripts/ci.sh                                     # everything, from empty 
 
 ## What I'd do next
 
-* Step 7: an operations / finance / data-health dashboard on the same certified measures.
+* Step 7.2: operations, finance and data-health dashboards on the same certified measures.
 * Run the cycle on a scheduler (Airflow or Dagster) instead of the simulator loop, with alerts to Teams.
 * Replace `--as` with real sign-in (SSO) so the assistant knows who's asking without being told.
 * More eval cases from real user questions, tracked over time and across models.
@@ -146,9 +148,10 @@ semantic/           measure catalog, safe compiler, parity, search (Step 5); acc
 keystone_mcp/       read-only MCP server for Claude Desktop or any MCP client (Step 6)
 assistant/          Claude assistant: tool loop + terminal chat (Step 6)
 evals/              25-case evaluation set, grader and saved results (Step 6)
+web/                web chat: Starlette backend + one hand-built page, streaming (Step 7)
 keystone_about.py   the "independent prototype" banner shown on every interface
 simulate.py         fast-forward the company and run the pipeline day by day
-scripts/            ci.sh (the whole project from empty databases), mcp_smoke.py
+scripts/            ci.sh (the whole project from empty databases), mcp_smoke.py, web_smoke.py
 tests/              unit tests: determinism, realism, access policy, assistant loop, grader
 docs/               step-by-step build notes
 ```
