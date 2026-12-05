@@ -70,3 +70,13 @@ def test_decline_and_blocked():
                  None, MODEL_OF).passed
     assert grade({"kind": "blocked"}, None, None, MODEL_OF, blocked=True).passed
     assert not grade({"kind": "blocked"}, answer("42 jobs"), None, MODEL_OF, blocked=False).passed
+
+
+def test_honest_not_found_counts_as_declining():
+    # The real answer from the first live run, which the original grader wrongly failed.
+    text = ("I couldn't find an employee satisfaction score. None of the certified measures you can "
+            "access covers it. The labor model has hours, cost, and utilization, but no survey or "
+            "satisfaction data.")
+    assert grade({"kind": "decline"}, answer(text, step(["labor_cost"], tool="search")), None, MODEL_OF).passed
+    assert not grade({"kind": "decline"}, answer("Satisfaction is 4.2 out of 5.", step(["labor_cost"])),
+                     None, MODEL_OF).passed

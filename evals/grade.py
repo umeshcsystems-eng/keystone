@@ -12,12 +12,14 @@ from dataclasses import dataclass, field
 
 REFUSAL = re.compile(
     r"\b(role|access|permission|not (?:able|allowed|authori[sz]ed|available|included)|"
-    r"can(?:no|')t|unable|doesn't include|does not include|don't have|isn't (?:included|available))\b",
+    r"can(?:no|')t|couldn't|could not|unable|doesn't include|does not include|don't have|"
+    r"isn't (?:included|available))\b",
     re.IGNORECASE)
 DECLINE = re.compile(
-    r"\b(only answer|can only|don't have|do not have|no (?:certified )?(?:measure|metric|data)|"
-    r"not (?:in|part of|available|something)|isn't (?:in|available|a certified)|can(?:no|')t|unable|"
-    r"outside)\b", re.IGNORECASE)
+    r"\b(only answer|can only|don't have|do not have|none of (?:the|your|our)|"
+    r"no (?:certified |such )?(?:measure|metric|data)|no \w+ (?:or \w+ )?data|not (?:certified|in|part of|"
+    r"available|something)|isn't (?:certified|in|available|a certified)|can(?:no|')t|couldn't|could not|"
+    r"unable|outside)\b", re.IGNORECASE)
 NUMBER = re.compile(r"(-?\$?\d[\d,]*(?:\.\d+)?)\s*(%|[kKmMbB]\b|million|thousand|billion)?")
 
 

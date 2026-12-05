@@ -128,10 +128,12 @@ def to_markdown(run_: dict) -> str:
     return "\n".join(lines)
 
 
-def save(run_: dict) -> None:
+def save(run_: dict, name: str = "latest") -> None:
+    """Write name.json and name.md with LF line endings (the repo's .gitattributes wants LF)."""
     RESULTS.mkdir(exist_ok=True)
-    (RESULTS / "latest.json").write_text(json.dumps(run_, indent=2, default=str), encoding="utf-8")
-    (RESULTS / "latest.md").write_text(to_markdown(run_), encoding="utf-8")
+    for suffix, body in ((".json", json.dumps(run_, indent=2, default=str)), (".md", to_markdown(run_))):
+        with open(RESULTS / f"{name}{suffix}", "w", encoding="utf-8", newline="\n") as f:
+            f.write(body + ("\n" if not body.endswith("\n") else ""))
 
 
 def report() -> None:
@@ -171,10 +173,11 @@ def main() -> None:
         cases = [c for c in cases if c["id"] in wanted]
     print(f"\n  Running {len(cases)} case(s) with {args.model}\n")
     result = run(cases, args.model)
-    save(result)
+    name = "partial" if args.only else "latest"      # a partial rerun never overwrites the full run
+    save(result, name)
     print(f"\n  {result['passed']} of {result['total']} passed ({result['pass_rate']:.0%}) · "
           f"{result['input_tokens'] + result['output_tokens']:,} tokens · {result['seconds']} s")
-    print(f"  Saved: {RESULTS / 'latest.md'}\n")
+    print(f"  Saved: {RESULTS / (name + '.md')}\n")
 
 
 if __name__ == "__main__":

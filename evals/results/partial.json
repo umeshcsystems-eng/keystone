@@ -1,0 +1,42 @@
+{
+  "ran_at": "2026-12-05T13:11:47",
+  "model": "claude-haiku-5-5",
+  "passed": 1,
+  "total": 1,
+  "pass_rate": 1.0,
+  "input_tokens": 7499,
+  "output_tokens": 254,
+  "seconds": 5.2,
+  "results": [
+    {
+      "id": "ana-no-such-metric",
+      "user": "umesh",
+      "kind": "decline",
+      "question": "What's our employee satisfaction score?",
+      "passed": true,
+      "reasons": [],
+      "expected": null,
+      "answer": "I can't find an employee satisfaction score in Keystone's certified metrics. The closest available measures are labor-related (labor hours, labor cost, utilization %), but none of them measure employee satisfaction, so I won't substitute one.\n\nIf you expect this metric to exist, check with the data team about whether an HR or survey source is connected to Keystone.\n\nMeasure: none found for employee satisfaction",
+      "steps": [
+        {
+          "tool": "search",
+          "input": {
+            "question": "employee satisfaction score",
+            "k": 5
+          },
+          "status": "ok",
+          "summary": "\"employee satisfaction score\" \u2192 labor_cost, J-26043, J-25032, J-26029, J-24022"
+        },
+        {
+          "tool": "list_measures",
+          "input": {},
+          "status": "ok",
+          "summary": "24 measures available"
+        }
+      ],
+      "input_tokens": 7499,
+      "output_tokens": 254,
+      "seconds": 5.2
+    }
+  ]
+}

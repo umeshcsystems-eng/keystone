@@ -76,8 +76,15 @@ python -m evals report       # the last saved run, no API key needed (interview 
 The first live run on the laptop found one real issue: when Hana asked for PO spend, search had
 already hidden purchasing measures, so Claude said "I can't find that measure" instead of "your
 role doesn't include purchasing". The system prompt now names the models a role lacks, so
-refusals are honest and specific. That's the point of an eval set: it turns "seems fine" into a
-number you can track.
+refusals are honest and specific. The first full run scored 24 of 25. The one failure was the grader, not the assistant: asked for
+an "employee satisfaction score", Claude correctly said no certified measure covers it and invented
+nothing, but phrased it as "I couldn't find…" and "none of the certified measures…", which the
+decline check didn't recognise. The fix widened the check and added that exact answer as a
+regression test. Every failure gets one of two verdicts, assistant problem or grader problem, and
+that's the point of an eval set: it turns "seems fine" into a number you can track and explain.
+
+`python -m evals run --only …` saves to `partial.json`/`partial.md`, so a quick rerun of a few
+cases never overwrites the full run in `latest.*`.
 
 ## Every interface says who built it
 
