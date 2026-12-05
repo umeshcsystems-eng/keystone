@@ -15,6 +15,31 @@ incrementally into a PostgreSQL warehouse, models it Kimball-style, proves it wi
 business measures, and puts a Claude assistant on top that can only answer from those measures, for the people
 allowed to see them, with every question audited.
 
+## See it
+
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/img/chat.png"><img src="docs/img/chat.png" alt="Keystone chat: a question answered from certified measures, with the SQL it ran shown underneath"></a>
+      <br><sub><b>Chat.</b> Claude answers only by calling certified measures. "How I got this" shows the exact SQL and rows behind every number.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/img/dashboard-finance.png"><img src="docs/img/dashboard-finance.png" alt="Finance dashboard with billed, collected, days to pay and monthly billing"></a>
+      <br><sub><b>Finance dashboard.</b> Every tile is a certified measure, run with the viewer's permissions and audited.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <a href="docs/img/dashboard-locked-sales.png"><img src="docs/img/dashboard-locked-sales.png" alt="Operations dashboard viewed by a sales engineer, with labor and purchasing tiles locked"></a>
+      <br><sub><b>Same page, different role.</b> A sales engineer sees job metrics; labor and purchasing tiles lock and say why.</sub>
+    </td>
+    <td width="50%" valign="top">
+      <a href="docs/img/dashboard-purchasing-dark.png"><img src="docs/img/dashboard-purchasing-dark.png" alt="Purchasing dashboard in dark mode"></a>
+      <br><sub><b>Purchasing, dark mode.</b> Charts are hand-drawn SVG with no chart library, so the app runs fully offline.</sub>
+    </td>
+  </tr>
+</table>
+
 ## Results
 
 | What | Proof | Where |
