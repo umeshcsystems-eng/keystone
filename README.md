@@ -34,7 +34,7 @@ flowchart LR
 | --- | --- | --- | --- |
 | 1 | 1 | Simulated source systems: ERP database + daily timekeeping files, with deliberate data-quality problems | Done |
 | 2 | 1 | Raw-layer loaders: hourly incremental ERP copy (watermarks), daily file loads, run tracking, health checks | Done |
-| 3 | 2 | Typed staging views and the Kimball model: conformed dimensions, labor and purchasing facts, a job-milestone accumulating snapshot, a monthly job-financials snapshot (estimate at completion) | |
+| 3 | 2 | Typed staging views and the Kimball model: conformed dimensions, labor and purchasing facts, a job-milestone accumulating snapshot, a monthly job-financials snapshot (estimate at completion) | Done |
 | 4 | 2 | Data-quality checks that catch every injected problem, plus GitHub Actions CI | |
 | 5 | 3 | Certified measures catalog: measures written in DAX translated to SQL with parity tests; pgvector semantic search | |
 | 6 | 4 | Read-only MCP server with per-person permissions and audit logging; Claude assistant; evaluation set; demo | |
@@ -53,7 +53,7 @@ python -m generator init           # create the ERP tables
 python -m generator run --as-of 2026-11-30   # load ~3 years of history (a few seconds)
 
 python -m loaders migrate          # create the warehouse tables
-python -m loaders cycle            # load ERP + timekeeping into raw, then run health checks
+python -m loaders cycle            # load ERP + timekeeping, rebuild the marts, run health checks
 python simulate.py --days 7        # fast-forward a week, running the pipeline after each day
 python -m loaders runs             # the run log
 pytest -q                          # determinism, no-future-leak and realism tests

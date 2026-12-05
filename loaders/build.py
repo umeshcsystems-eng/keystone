@@ -17,6 +17,7 @@ from . import runlog
 MARTS = [
     "dim_customer", "dim_employee", "dim_job", "dim_vendor", "dim_item",   # 007 dimensions
     "fct_labor_hours", "fct_po_lines", "fct_invoices",                     # 008 facts
+    "fct_job_milestones", "fct_job_financials_monthly",                    # 009 snapshots
 ]
 
 
