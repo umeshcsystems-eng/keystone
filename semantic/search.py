@@ -67,6 +67,8 @@ def search(conn: psycopg.Connection, question: str, k: int = 5, kind: str | None
                          "Run: python -m semantic sync")
     q = to_pgvector(embedder.query(question))
     with conn.transaction():
+        conn.execute("SET TRANSACTION READ ONLY")
+        conn.execute("SET LOCAL ROLE keystone_reader")
         # HNSW is APPROXIMATE nearest-neighbour search. At the default breadth
         # (ef_search = 40) it missed obvious best matches in testing; 200 gives
         # the same top results as an exact scan (see check_recall) at this size.

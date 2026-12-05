@@ -39,4 +39,37 @@ if python -m semantic query po_spend --by "vendor_name; DROP TABLE marts.dim_job
     echo "SAFETY FAILURE: an invalid dimension was accepted"; exit 1
 fi
 
+step "8. Access: roles are enforced, every request is audited, history can't be rewritten"
+python -m semantic users
+python -m semantic query labor_cost --by team --as hana
+if python -m semantic query labor_cost --as mika 2>/dev/null; then
+    echo "ACCESS FAILURE: sales was allowed to see labor cost"; exit 1
+fi
+if python -m semantic query labor_cost --by employee_name --as hana 2>/dev/null; then
+    echo "ACCESS FAILURE: finance was allowed people-level detail"; exit 1
+fi
+if python -m semantic query job_count --as kenji 2>/dev/null; then
+    echo "ACCESS FAILURE: an inactive user was allowed in"; exit 1
+fi
+python -m semantic audit --limit 10 | tee /tmp/audit.txt
+grep -q "refused" /tmp/audit.txt
+python - <<'PY'
+import psycopg, os
+with psycopg.connect(os.environ["WAREHOUSE_DSN"]) as conn:
+    try:
+        conn.execute("DELETE FROM access.audit_log")
+    except psycopg.errors.RaiseException:
+        print("audit log refused a DELETE: append-only holds")
+    else:
+        raise SystemExit("AUDIT FAILURE: rows were deleted from the audit log")
+    conn.rollback()
+    conn.execute("SET ROLE keystone_reader")
+    try:
+        conn.execute("SELECT 1 FROM marts.fct_labor_hours LIMIT 1")
+    except psycopg.errors.InsufficientPrivilege:
+        print("keystone_reader cannot read marts: database guard holds")
+    else:
+        raise SystemExit("ACCESS FAILURE: keystone_reader can read marts")
+PY
+
 echo; echo "CI passed."

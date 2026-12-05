@@ -81,6 +81,7 @@ def run(conn: psycopg.Connection, cat: Catalog, measures: list[str], **kwargs) -
     sql, params, model = compile_query(cat, measures, **kwargs)
     with conn.transaction():
         conn.execute("SET TRANSACTION READ ONLY")
+        conn.execute("SET LOCAL ROLE keystone_reader")       # can SELECT semantic.* and nothing else
         conn.execute(f"SET LOCAL statement_timeout = '{TIMEOUT}'")
         cur = conn.execute(sql, params)
         rows = cur.fetchall()

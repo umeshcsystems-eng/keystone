@@ -8,16 +8,22 @@ Command line for the semantic layer.
     python -m semantic parity --break on_time_delivery_pct    # see parity catch a classic mistake
     python -m semantic sync                                   # catalog + search documents -> database
     python -m semantic search "which suppliers deliver late"  # pgvector semantic search
+    python -m semantic query labor_cost --by team --as hana   # ask as someone else (step 6.1)
+    python -m semantic users                                  # who may see which models
+    python -m semantic audit                                  # every question asked, allowed or refused
 """
 from __future__ import annotations
 
 import argparse
+import os
 from datetime import date
 from decimal import Decimal
 
 from loaders import db
 
-from . import catalog, parity, query, search
+from . import access, catalog, parity, query, search
+
+DEFAULT_USER = os.getenv("KEYSTONE_USER", "umesh")
 
 
 def parse_value(text: str):
@@ -61,6 +67,7 @@ def main() -> None:
     q.add_argument("--from", dest="date_from", type=date.fromisoformat)
     q.add_argument("--to", dest="date_to", type=date.fromisoformat)
     q.add_argument("--limit", type=int, default=50)
+    q.add_argument("--as", dest="user", default=DEFAULT_USER, help="ask as this person (see: users)")
     p = sub.add_parser("parity")
     p.add_argument("--break", dest="broken", choices=sorted(parity.CLASSIC_MISTAKES),
                    help="swap in a classic translation mistake to see parity catch it")
@@ -69,6 +76,11 @@ def main() -> None:
     s.add_argument("question")
     s.add_argument("-k", type=int, default=5)
     s.add_argument("--kind", choices=["measure", "job"])
+    s.add_argument("--as", dest="user", default=DEFAULT_USER)
+    sub.add_parser("users", help="people, roles and the models each may query")
+    a = sub.add_parser("audit", help="recent questions, allowed or refused")
+    a.add_argument("--limit", type=int, default=20)
+    a.add_argument("--user")
     sub.add_parser("recall", help="check approximate (HNSW) search against an exact scan")
     args = ap.parse_args()
 
@@ -94,8 +106,8 @@ def main() -> None:
             k, _, v = w.partition("=")
             where[k.strip()] = parse_value(v.strip())
         with db.warehouse() as conn:
-            r = query.run(conn, cat, args.measures, by=args.by, where=where,
-                          date_from=args.date_from, date_to=args.date_to, limit=args.limit)
+            r = access.ask(conn, cat, args.user, args.measures, by=args.by, where=where,
+                           date_from=args.date_from, date_to=args.date_to, limit=args.limit)
         units = {m["name"]: m["unit"] for m in r.measures}
         print("\n  SQL (compiled from the catalog):\n    " + r.sql.replace("\n", "\n    "))
         print(f"  params: {r.params}\n")
@@ -121,12 +133,31 @@ def main() -> None:
 
     elif args.cmd == "search":
         with db.warehouse() as conn:
-            hits = search.search(conn, args.question, k=args.k, kind=args.kind)
+            hits = access.find(conn, cat, args.user, args.question, k=args.k, kind=args.kind)
         print(f"\n  {'similarity':>10}  {'kind':<8}{'ref':<26}title")
         for h in hits:
             print(f"  {h['similarity']:>10.3f}  {h['kind']:<8}{h['ref']:<26}{h['title'][:60]}")
         print()
 
+    elif args.cmd == "users":
+        with db.warehouse() as conn:
+            rows = access.users(conn)
+        print(f"\n  {'user':<8}{'role':<17}{'active':<8}{'people':<8}models")
+        for uid, name, role, active, people, models in rows:
+            print(f"  {uid:<8}{role:<17}{'yes' if active else 'NO':<8}{'yes' if people else '-':<8}{models}")
+        print()
+
+    elif args.cmd == "audit":
+        with db.warehouse() as conn:
+            rows = access.recent(conn, args.limit, args.user)
+        print(f"\n  {'id':>5}  {'asked at':<20}{'user':<8}{'channel':<10}{'action':<8}{'status':<9}{'rows':>5}"
+              f"{'ms':>6}  detail")
+        for aid, at, uid, ch, act, status, reason, n, ms, req in rows:
+            what = ", ".join(req.get("measures", [])) or req.get("question", "")
+            detail = f"{what}  ->  {reason}" if reason else what
+            print(f"  {aid:>5}  {at:<20}{uid:<8}{ch:<10}{act:<8}{status:<9}{'' if n is None else n:>5}"
+                  f"{'' if ms is None else ms:>6}  {detail[:90]}")
+        print()
 
     if args.cmd == "recall":
         with db.warehouse() as conn:
@@ -139,5 +170,5 @@ def main() -> None:
 if __name__ == "__main__":
     try:
         main()
-    except (KeyError, ValueError) as exc:          # bad measure, dimension or value: explain, don't crash
+    except (KeyError, ValueError, access.AccessDenied) as exc:   # explain, don't crash
         raise SystemExit(f"\n  Refused: {exc.args[0] if exc.args else exc}\n")
