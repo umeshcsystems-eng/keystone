@@ -19,6 +19,13 @@
         <span class="brand-tag">Certified metrics assistant</span>
       </span>
     </a>
+    <nav class="tabs" id="tabs" aria-label="Views">
+      <a href="#/chat" data-view="chat">Chat</a>
+      <a href="#/operations" data-view="operations">Operations</a>
+      <a href="#/finance" data-view="finance">Finance</a>
+      <a href="#/purchasing" data-view="purchasing">Purchasing</a>
+      <a href="#/health" data-view="health">Data health</a>
+    </nav>
     <div class="top-actions">
       <button id="newChat" class="ghost" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
@@ -42,6 +49,7 @@
   </div>
 
   <main id="scroll">
+    <section class="dash" id="dash" hidden></section>
     <div class="thread" id="thread">
       <section class="hero" id="hero">
         <div class="banner" id="banner">
@@ -71,5 +79,6 @@
   </footer>
 
   <script src="/static/app.js"></script>
+  <script src="/static/dash.js"></script>
 </body>
 </html>

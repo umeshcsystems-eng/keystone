@@ -5,7 +5,8 @@ scripted stand-in for Claude, so it runs in CI without an API key.
     python scripts/web_smoke.py
 
 Checks the page and the API, a streamed answer whose tool call really runs through the
-access layer (and is audited as 'web'), and a refusal for a role that can't see the data.
+access layer (and is audited as 'web'), a refusal for a role that can't see the data, and
+the dashboards: role-locked tiles, certified values and the data-health view.
 """
 import json
 import os
@@ -114,6 +115,20 @@ def main() -> int:
     check(bad.status_code == 400, "empty question rejected")
     ev = events(client.post("/api/chat", json={"user": "kenji", "message": "hi", "conversation": "x"}))
     check(ev[-1][0] == "error" and "Refused" in ev[-1][1]["message"], "inactive user refused")
+
+    fin = client.get("/api/dashboard/finance", params={"user": "hana"}).json()
+    kpis = {t["measure"]: t for t in fin["tiles"] if t["kind"] == "kpi"}
+    check(kpis["billed_amount"]["value"] > 0 and not any(t.get("locked") for t in fin["tiles"]),
+          f"finance dashboard for hana: {len(fin['tiles'])} tiles, billed {kpis['billed_amount']['value']:,.0f}")
+    locked = client.get("/api/dashboard/finance", params={"user": "mika"}).json()["tiles"]
+    check(all(t.get("locked") for t in locked) and "sales role" in locked[0]["reason"],
+          "finance dashboard for sales: every tile locked, with the reason")
+    ops = client.get("/api/dashboard/operations", params={"user": "mika"}).json()["tiles"]
+    check(any(t.get("locked") for t in ops) and any(not t.get("locked") for t in ops),
+          "operations for sales: jobs tiles shown, labor and purchasing locked")
+    health = client.get("/api/health").json()
+    check(health["checks"]["fail"] == 0 and health["tests"]["total"] > 0, "data health: checks and tests reported")
+    check(client.get("/api/dashboard/nope", params={"user": "hana"}).status_code == 404, "unknown dashboard is a 404")
 
     from loaders import db
     with db.warehouse() as conn:

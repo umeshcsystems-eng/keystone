@@ -75,7 +75,7 @@ PY
 step "9. MCP server: four read-only tools, started the way Claude Desktop starts it"
 python scripts/mcp_smoke.py
 
-step "10. Web chat: page, API, streamed answers and refusals, audited as 'web'"
+step "10. Web app: chat (streamed answers, refusals) and dashboards (role-locked tiles), audited as 'web'"
 python scripts/web_smoke.py
 
 echo; echo "CI passed."

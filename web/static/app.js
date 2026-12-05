@@ -112,6 +112,7 @@ function choose(person, announce = false) {
   avatar.textContent = person.name.slice(0, 1).toUpperCase();
   avatar.style.background = ROLE_COLOR[person.role] || "var(--accent)";
   newChat(announce);
+  if (window.KS && window.KS.personChanged) window.KS.personChanged();
 }
 
 function renderHero() {
@@ -285,6 +286,8 @@ input.addEventListener("keydown", (e) => {
 });
 $("composer").addEventListener("submit", (e) => { e.preventDefault(); ask(input.value); });
 $("newChat").addEventListener("click", () => newChat());
+
+window.KS = { state, esc, md, ask, ICONS };
 
 boot().catch(() => {
   $("notice").hidden = false;

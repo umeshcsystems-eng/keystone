@@ -25,6 +25,7 @@ allowed to see them, with every question audited.
 | Certified measures match their Power BI (DAX) definitions | **24 of 24**, across 6,940 groups | `python -m semantic parity` |
 | AI assistant evaluation | **25 of 25** (answers, refusals, no invented numbers) | [`evals/results/latest.md`](evals/results/latest.md) |
 | Every question audited, history can't be rewritten | append-only audit log; `UPDATE`/`DELETE`/`TRUNCATE` refused | `python -m semantic audit` |
+| Web app: streaming chat + role-aware dashboards | every tile a certified query; locked tiles say why | `python -m web` |
 
 ## Architecture
 
@@ -96,7 +97,7 @@ python -m semantic query labor_cost --as mika          # refused: sales can't se
 python -m semantic audit                               # every question, allowed or refused
 python scripts/mcp_smoke.py                            # the MCP server, started like Claude Desktop starts it
 python -m assistant --as hana                          # chat with the assistant as Hana from finance
-python -m web                                          # the same assistant in the browser: http://127.0.0.1:8000
+python -m web                                          # chat + dashboards in the browser: http://127.0.0.1:8000
 python -m evals report                                 # the last evaluation run (no API key needed)
 bash scripts/ci.sh                                     # everything, from empty databases
 ```
@@ -122,7 +123,6 @@ bash scripts/ci.sh                                     # everything, from empty 
 
 ## What I'd do next
 
-* Step 7.2: operations, finance and data-health dashboards on the same certified measures.
 * Run the cycle on a scheduler (Airflow or Dagster) instead of the simulator loop, with alerts to Teams.
 * Replace `--as` with real sign-in (SSO) so the assistant knows who's asking without being told.
 * More eval cases from real user questions, tracked over time and across models.
@@ -148,7 +148,7 @@ semantic/           measure catalog, safe compiler, parity, search (Step 5); acc
 keystone_mcp/       read-only MCP server for Claude Desktop or any MCP client (Step 6)
 assistant/          Claude assistant: tool loop + terminal chat (Step 6)
 evals/              25-case evaluation set, grader and saved results (Step 6)
-web/                web chat: Starlette backend + one hand-built page, streaming (Step 7)
+web/                web app: chat with streaming answers and role-aware dashboards (Step 7)
 keystone_about.py   the "independent prototype" banner shown on every interface
 simulate.py         fast-forward the company and run the pipeline day by day
 scripts/            ci.sh (the whole project from empty databases), mcp_smoke.py, web_smoke.py

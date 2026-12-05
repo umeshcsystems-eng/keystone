@@ -13,6 +13,8 @@ A small Starlette app with one page and four JSON endpoints:
                           done  the final answer, tool details ("how I got this"), token counts
                           error something went wrong; the message says what
     POST /api/reset     forget a conversation
+    GET  /api/dashboard/{name}?user=…   one dashboard's tiles, run for that person (7.2)
+    GET  /api/health    the pipeline's own vital signs (7.2)
 
 The browser is just another door into semantic.tools: same roles, same read-only database
 role, and every tool call is audited with channel = 'web'. Conversations live in memory.
@@ -39,6 +41,8 @@ import keystone_about
 from assistant import agent
 from loaders import db
 from semantic import access
+
+from . import dashboards
 
 STATIC = Path(__file__).parent / "static"
 MAX_QUESTION = 2000
@@ -150,6 +154,20 @@ async def chat(request: Request):
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
+async def dashboard(request: Request):
+    name = request.path_params["name"]
+    if name not in dashboards.DASHBOARDS:
+        return JSONResponse({"error": f"unknown dashboard '{name}'"}, status_code=404)
+    try:
+        return JSONResponse(dashboards.build(name, request.query_params.get("user", "")))
+    except access.AccessDenied as exc:
+        return JSONResponse({"error": f"Refused: {exc}"}, status_code=403)
+
+
+async def health(request: Request):
+    return JSONResponse(dashboards.health())
+
+
 async def reset(request: Request):
     body = await request.json()
     with LOCK:
@@ -163,5 +181,7 @@ app = Starlette(routes=[
     Route("/api/people", people),
     Route("/api/chat", chat, methods=["POST"]),
     Route("/api/reset", reset, methods=["POST"]),
+    Route("/api/dashboard/{name}", dashboard),
+    Route("/api/health", health),
     Mount("/static", StaticFiles(directory=STATIC), name="static"),
 ])

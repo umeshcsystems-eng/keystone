@@ -41,3 +41,23 @@ browser ── POST /api/chat ──► web/app.py ──► assistant.agent.ask
 with a scripted stand-in for Claude: streamed events arrive in order, the tool call really runs and
 returns certified SQL and rows, finance is refused purchasing, an inactive user is refused, empty
 questions are rejected, and web requests are audited with channel `web`.
+
+## 7.2 Dashboards
+
+Tabs in the same app: **Operations**, **Finance**, **Purchasing** and **Data health**.
+
+* Every business tile is a certified query, run for the person viewing the page through
+  `semantic.access`. A tile outside the role comes back locked, with the reason in plain words
+  ("sales role doesn't include labor"), and every tile query is audited with channel `web`.
+  KPI tiles that share a model are fetched in a single query.
+* Charts are drawn by hand (HTML bars and an SVG column chart), with no chart library, so they
+  match the page, work offline and follow the light and dark themes.
+* Each chart has an **Ask about this** button that opens the chat with a follow-up question, so
+  a dashboard becomes the start of a conversation rather than the end of one.
+* **Data health** reads the pipeline's own run log, health checks, data tests and quarantine
+  counts from the `ops` schema. It holds no business figures, so every role sees it.
+
+The tiles are declared in `web/dashboards.py`: adding one is a measure, a dimension, a chart
+type and a follow-up question. `scripts/web_smoke.py` checks a full dashboard for finance, an
+all-locked one for sales, a mixed one, data health, and a 404 for an unknown dashboard.
+
