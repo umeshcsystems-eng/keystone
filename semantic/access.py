@@ -160,6 +160,41 @@ def find(conn: psycopg.Connection, cat: Catalog, user_id: str, question: str, k:
     return _guarded(conn, user_id, channel, "search", request, work)
 
 
+def measure_card(m) -> dict:
+    return {"name": m.name, "label": m.label, "model": m.model, "unit": m.unit, "owner": m.owner,
+            "description": m.description}
+
+
+def catalog_for(conn: psycopg.Connection, cat: Catalog, user_id: str, channel: str = "cli") -> dict:
+    """The part of the catalog user_id may use: measures, plus each model's dimensions."""
+    def work(p: Principal):
+        models = {name: {"description": md.description,
+                         "dimensions": [d for d in md.dimensions
+                                        if p.sees_people or d not in PEOPLE_DIMENSIONS],
+                         "time_column": md.time_column}
+                  for name, md in cat.models.items() if name in p.models}
+        measures = [measure_card(m) for m in cat.measures.values() if m.model in p.models]
+        view = {"user": p.user_id, "role": p.role, "models": models, "measures": measures}
+        return view, None, len(measures)
+
+    return _guarded(conn, user_id, channel, "list", {}, work)
+
+
+def describe(conn: psycopg.Connection, cat: Catalog, user_id: str, name: str, channel: str = "cli") -> dict:
+    """One measure's full certified definition: formula, DAX, SQL and owner."""
+    def work(p: Principal):
+        check_query(p, cat, [name])
+        m = cat.measure(name)
+        card = {**measure_card(m), "sql": m.sql, "dax": m.dax, "certified": m.certified,
+                "version": m.version,
+                "dimensions": [d for d in cat.models[m.model].dimensions
+                               if p.sees_people or d not in PEOPLE_DIMENSIONS],
+                "time_column": cat.models[m.model].time_column}
+        return card, None, 1
+
+    return _guarded(conn, user_id, channel, "describe", {"measure": name}, work)
+
+
 def recent(conn: psycopg.Connection, limit: int = 20, user_id: str | None = None) -> list[tuple]:
     with conn.transaction():
         return conn.execute("""

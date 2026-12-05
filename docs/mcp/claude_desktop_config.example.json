@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "keystone": {
+      "command": "C:\\Users\\umesh\\Projects\\keystone\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "keystone_mcp", "--as", "umesh"],
+      "env": {
+        "PYTHONPATH": "C:\\Users\\umesh\\Projects\\keystone"
+      }
+    },
+    "keystone-as-hana": {
+      "command": "C:\\Users\\umesh\\Projects\\keystone\\.venv\\Scripts\\python.exe",
+      "args": ["-m", "keystone_mcp", "--as", "hana"],
+      "env": {
+        "PYTHONPATH": "C:\\Users\\umesh\\Projects\\keystone"
+      }
+    }
+  }
+}

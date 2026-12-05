@@ -150,12 +150,12 @@ def main() -> None:
     elif args.cmd == "audit":
         with db.warehouse() as conn:
             rows = access.recent(conn, args.limit, args.user)
-        print(f"\n  {'id':>5}  {'asked at':<20}{'user':<8}{'channel':<10}{'action':<8}{'status':<9}{'rows':>5}"
+        print(f"\n  {'id':>5}  {'asked at':<20}{'user':<8}{'channel':<10}{'action':<10}{'status':<9}{'rows':>5}"
               f"{'ms':>6}  detail")
         for aid, at, uid, ch, act, status, reason, n, ms, req in rows:
-            what = ", ".join(req.get("measures", [])) or req.get("question", "")
+            what = ", ".join(req.get("measures", [])) or req.get("question") or req.get("measure", "")
             detail = f"{what}  ->  {reason}" if reason else what
-            print(f"  {aid:>5}  {at:<20}{uid:<8}{ch:<10}{act:<8}{status:<9}{'' if n is None else n:>5}"
+            print(f"  {aid:>5}  {at:<20}{uid:<8}{ch:<10}{act:<10}{status:<9}{'' if n is None else n:>5}"
                   f"{'' if ms is None else ms:>6}  {detail[:90]}")
         print()
 

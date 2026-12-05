@@ -2,3 +2,4 @@
 faker==40.69.0
 psycopg[binary]==3.3.9
 pytest==9.1.1
+mcp==2.3.0

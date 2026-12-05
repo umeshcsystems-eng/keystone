@@ -72,4 +72,7 @@ with psycopg.connect(os.environ["WAREHOUSE_DSN"]) as conn:
         raise SystemExit("ACCESS FAILURE: keystone_reader can read marts")
 PY
 
+step "9. MCP server: four read-only tools, started the way Claude Desktop starts it"
+python scripts/mcp_smoke.py
+
 echo; echo "CI passed."
