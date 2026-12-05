@@ -6,7 +6,8 @@ Command line for the warehouse loaders.
     python -m loaders timekeeping  # load new daily timekeeping files
     python -m loaders runs         # show the most recent load runs
     python -m loaders health       # check that everything is running, complete and current
-    python -m loaders cycle        # erp + timekeeping + health: what the scheduler runs
+    python -m loaders build        # refresh the marts (dimensions and facts)
+    python -m loaders cycle        # erp + timekeeping + build + health: what the scheduler runs
 """
 from __future__ import annotations
 
@@ -23,7 +24,8 @@ def main() -> None:
     sub.add_parser("erp", help="incremental copy of the ERP into raw")
     sub.add_parser("timekeeping", help="load new timekeeping files into raw")
     sub.add_parser("health", help="run health checks; exit code 1 if anything fails")
-    sub.add_parser("cycle", help="erp + timekeeping + health in one go")
+    sub.add_parser("build", help="refresh the marts in one transaction")
+    sub.add_parser("cycle", help="erp + timekeeping + build + health in one go")
     runs = sub.add_parser("runs", help="show recent load runs")
     runs.add_argument("--limit", type=int, default=15)
     args = ap.parse_args()
@@ -52,6 +54,10 @@ def main() -> None:
         if any(r.status == "fail" for r in results):
             raise SystemExit(1)
 
+    elif args.cmd == "build":
+        from .build import build_all, print_results
+        print_results(build_all())
+
     elif args.cmd == "cycle":
         from .cycle import run_cycle
         from .erp import print_results as print_erp
@@ -63,6 +69,11 @@ def main() -> None:
         else:
             print_erp(out["erp"])
         print_summary(out["files"])
+        if out["build_error"]:
+            print(f"  Build: {out['build_error']}")
+        else:
+            from .build import print_results as print_build
+            print_build(out["build"])
         print_health(out["health"])
         print(f"  Alerting: {out['alert']}\n")
         if not out["ok"]:
