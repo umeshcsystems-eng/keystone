@@ -8,6 +8,7 @@ Command line for the warehouse loaders.
     python -m loaders health       # check that everything is running, complete and current
     python -m loaders build        # refresh the marts (dimensions and facts)
     python -m loaders cycle        # erp + timekeeping + build + health: what the scheduler runs
+    python -m loaders dq           # data-quality tests; add --verify to check against the answer key
 """
 from __future__ import annotations
 
@@ -26,6 +27,8 @@ def main() -> None:
     sub.add_parser("health", help="run health checks; exit code 1 if anything fails")
     sub.add_parser("build", help="refresh the marts in one transaction")
     sub.add_parser("cycle", help="erp + timekeeping + build + health in one go")
+    dq = sub.add_parser("dq", help="data-quality tests; exit code 1 if any test fails")
+    dq.add_argument("--verify", action="store_true", help="also measure detectors against the answer key")
     runs = sub.add_parser("runs", help="show recent load runs")
     runs.add_argument("--limit", type=int, default=15)
     args = ap.parse_args()
@@ -77,6 +80,19 @@ def main() -> None:
         print_health(out["health"])
         print(f"  Alerting: {out['alert']}\n")
         if not out["ok"]:
+            raise SystemExit(1)
+
+    elif args.cmd == "dq":
+        from . import dq as dqmod
+        with db.warehouse() as conn:
+            results = dqmod.run(conn)
+            dqmod.print_results(results)
+            failed = any(r["status"] == "fail" for r in results)
+            if args.verify:
+                rows = dqmod.verify(conn)
+                dqmod.print_verify(rows)
+                failed = failed or any(r["missed"] or r["false_alarms"] for r in rows)
+        if failed:
             raise SystemExit(1)
 
     elif args.cmd == "runs":

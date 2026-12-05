@@ -1,0 +1,51 @@
+# Runs the whole pipeline from an empty database on every push and pull request.
+# A green tick on GitHub means: the generator is deterministic, the warehouse
+# builds from migrations alone, loads are idempotent, every data-quality test
+# passes, and every planted data problem is caught.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: keystone
+          POSTGRES_PASSWORD: keystone
+          POSTGRES_DB: warehouse
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U keystone -d warehouse"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+
+    env:
+      ERP_DSN: postgresql://keystone:keystone@localhost:5432/erp
+      WAREHOUSE_DSN: postgresql://keystone:keystone@localhost:5432/warehouse
+      PGPASSWORD: keystone
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Create the ERP database
+        run: psql -h localhost -U keystone -d warehouse -c "CREATE DATABASE erp"
+
+      - name: Build and test the whole pipeline
+        run: bash scripts/ci.sh

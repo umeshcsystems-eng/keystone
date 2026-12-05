@@ -1,5 +1,7 @@
 # Keystone
 
+[![CI](https://github.com/umeshcsystems-eng/keystone/actions/workflows/ci.yml/badge.svg)](https://github.com/umeshcsystems-eng/keystone/actions/workflows/ci.yml)
+
 **A data platform and governed AI assistant for an engineer-to-order manufacturer, built end to end on simulated data.**
 
 Keystone models the data work of a custom-automation machine builder: every machine is a one-off project that is quoted, designed, purchased, built, tested and supported. The business runs on project data such as bills of material, purchase orders, labor hours, schedules and cost forecasts. Keystone copies that data out of the source systems, loads it into a PostgreSQL warehouse with a Kimball dimensional model, publishes a catalog of certified business measures, and puts a Claude assistant on top that answers questions only from certified data, with per-person permissions, audit logging and an evaluation set.
@@ -35,7 +37,7 @@ flowchart LR
 | 1 | 1 | Simulated source systems: ERP database + daily timekeeping files, with deliberate data-quality problems | Done |
 | 2 | 1 | Raw-layer loaders: hourly incremental ERP copy (watermarks), daily file loads, run tracking, health checks | Done |
 | 3 | 2 | Typed staging views and the Kimball model: conformed dimensions, labor and purchasing facts, a job-milestone accumulating snapshot, a monthly job-financials snapshot (estimate at completion) | Done |
-| 4 | 2 | Data-quality checks that catch every injected problem, plus GitHub Actions CI | |
+| 4 | 2 | Data-quality checks that catch every injected problem, plus GitHub Actions CI | Done |
 | 5 | 3 | Certified measures catalog: measures written in DAX translated to SQL with parity tests; pgvector semantic search | |
 | 6 | 4 | Read-only MCP server with per-person permissions and audit logging; Claude assistant; evaluation set; demo | |
 
@@ -56,6 +58,7 @@ python -m loaders migrate          # create the warehouse tables
 python -m loaders cycle            # load ERP + timekeeping, rebuild the marts, run health checks
 python simulate.py --days 7        # fast-forward a week, running the pipeline after each day
 python -m loaders runs             # the run log
+python -m loaders dq --verify      # data-quality tests + proof every planted problem is caught
 pytest -q                          # determinism, no-future-leak and realism tests
 ```
 
@@ -78,6 +81,8 @@ source_erp/       ERP schema
 loaders/          warehouse loaders, run log, health checks (Step 2)
 warehouse/        warehouse migrations (numbered SQL, applied once each)
 simulate.py       fast-forward the company and run the pipeline day by day
+scripts/ci.sh     the whole project from an empty database (what CI runs)
+.github/          GitHub Actions workflow
 infra/            database bootstrap
 tests/            automated tests
 docs/             step-by-step build notes
