@@ -6,6 +6,7 @@ Command line for the warehouse loaders.
     python -m loaders timekeeping  # load new daily timekeeping files
     python -m loaders runs         # show the most recent load runs
     python -m loaders health       # check that everything is running, complete and current
+    python -m loaders cycle        # erp + timekeeping + health: what the scheduler runs
 """
 from __future__ import annotations
 
@@ -22,6 +23,7 @@ def main() -> None:
     sub.add_parser("erp", help="incremental copy of the ERP into raw")
     sub.add_parser("timekeeping", help="load new timekeeping files into raw")
     sub.add_parser("health", help="run health checks; exit code 1 if anything fails")
+    sub.add_parser("cycle", help="erp + timekeeping + health in one go")
     runs = sub.add_parser("runs", help="show recent load runs")
     runs.add_argument("--limit", type=int, default=15)
     args = ap.parse_args()
@@ -48,6 +50,22 @@ def main() -> None:
         print_results(results)
         print(f"  Alerting: {alert(results)}\n")
         if any(r.status == "fail" for r in results):
+            raise SystemExit(1)
+
+    elif args.cmd == "cycle":
+        from .cycle import run_cycle
+        from .erp import print_results as print_erp
+        from .health import print_results as print_health
+        from .timekeeping import print_summary
+        out = run_cycle()
+        if out["erp_error"]:
+            print(f"\n  ERP: {out['erp_error']}")
+        else:
+            print_erp(out["erp"])
+        print_summary(out["files"])
+        print_health(out["health"])
+        print(f"  Alerting: {out['alert']}\n")
+        if not out["ok"]:
             raise SystemExit(1)
 
     elif args.cmd == "runs":

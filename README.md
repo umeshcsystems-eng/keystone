@@ -33,7 +33,7 @@ flowchart LR
 | Step | Day | What gets built | Status |
 | --- | --- | --- | --- |
 | 1 | 1 | Simulated source systems: ERP database + daily timekeeping files, with deliberate data-quality problems | Done |
-| 2 | 1 | Raw-layer loaders: hourly incremental ERP copy (watermarks), daily file loads, run tracking, health checks | Next |
+| 2 | 1 | Raw-layer loaders: hourly incremental ERP copy (watermarks), daily file loads, run tracking, health checks | Done |
 | 3 | 2 | Typed staging views and the Kimball model: conformed dimensions, labor and purchasing facts, a job-milestone accumulating snapshot, a monthly job-financials snapshot (estimate at completion) | |
 | 4 | 2 | Data-quality checks that catch every injected problem, plus GitHub Actions CI | |
 | 5 | 3 | Certified measures catalog: measures written in DAX translated to SQL with parity tests; pgvector semantic search | |
@@ -51,9 +51,15 @@ pip install -r requirements.txt
 docker compose up -d --wait        # Postgres with the erp and warehouse databases
 python -m generator init           # create the ERP tables
 python -m generator run --as-of 2026-11-30   # load ~3 years of history (a few seconds)
-python -m generator advance --days 1         # the next business day happens
+
+python -m loaders migrate          # create the warehouse tables
+python -m loaders cycle            # load ERP + timekeeping into raw, then run health checks
+python simulate.py --days 7        # fast-forward a week, running the pipeline after each day
+python -m loaders runs             # the run log
 pytest -q                          # determinism, no-future-leak and realism tests
 ```
+
+Postgres listens on port **5433** on your machine (5432 inside the container), so it can run next to another local Postgres. Connection settings come from `ERP_DSN`, `WAREHOUSE_DSN` and `LANDING_DIR` if set (see `.env.example`).
 
 ## The fictional company
 
@@ -69,6 +75,9 @@ pytest -q                          # determinism, no-future-leak and realism tes
 ```
 generator/        simulator for the source systems (Step 1)
 source_erp/       ERP schema
+loaders/          warehouse loaders, run log, health checks (Step 2)
+warehouse/        warehouse migrations (numbered SQL, applied once each)
+simulate.py       fast-forward the company and run the pipeline day by day
 infra/            database bootstrap
 tests/            automated tests
 docs/             step-by-step build notes
