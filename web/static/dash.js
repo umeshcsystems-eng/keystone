@@ -1,4 +1,4 @@
-// Keystone dashboards: tabs, certified tiles, hand-drawn charts. Shares state with app.js (window.KS).
+// Keystone dashboards: tabs, metric tiles with a reporting period, hand-drawn charts. Shares state with app.js (window.KS).
 (() => {
   const KS = window.KS;
   const { esc, ICONS } = KS;
@@ -9,6 +9,8 @@
   const VIEWS = ["chat", "operations", "finance", "purchasing", "health"];
   let current = "chat";
   let loadToken = 0;
+  let period = "all";
+  try { period = localStorage.getItem("keystone.period") || "all"; } catch (e) { /* private mode */ }
 
   // ---------------------------------------------------------------- formatting
   const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -48,11 +50,17 @@
     `<div class="tile locked ${cls}"><div class="tile-head"><h3>${esc(t.title)}</h3></div>` +
     `<div class="locked-body">${ICONS.lock}<p>Not in your role</p><small>${esc(t.reason || "")}</small></div></div>`;
 
+  // What the number is based on (period and date, or "snapshot"), with each definition on hover.
+  const source = (t, cls) => {
+    const defs = Object.values(t.definitions || {}).join("\n\n");
+    return `<p class="${cls}" title="${esc(defs)}">${esc(t.basis || "")}<span class="info" aria-label="Definition">i</span></p>`;
+  };
+
   function kpiCard(t) {
     if (t.locked) return lockCard(t, "kpi");
     return `<div class="tile kpi"><p class="kpi-label">${esc(t.title)}</p>` +
       `<p class="kpi-value" title="${esc(val(t.value, t.unit, false))}">${esc(val(t.value, t.unit))}</p>` +
-      `<p class="kpi-src">certified · ${esc(t.measure)}</p></div>`;
+      (t.note ? `<p class="kpi-note">${esc(t.note)}</p>` : "") + source(t, "kpi-src") + "</div>";
   }
 
   function barChart(t) {
@@ -103,20 +111,29 @@
       : t.kind === "column" ? columnChart(t) : t.kind === "table" ? tableOf(t) : barChart(t);
     return `<div class="tile ${t.span === 2 ? "wide" : ""}"><div class="tile-head"><h3>${esc(t.title)}</h3>` +
       `<button class="ask" type="button" data-ask="${i}">Ask about this</button></div>${body}` +
-      `<p class="tile-src">certified · ${t.measures.map(esc).join(", ")}${t.where && Object.keys(t.where).length ? ` · ${esc(Object.entries(t.where).map(([k, v]) => `${k} = ${v}`).join(", "))}` : ""}</p></div>`;
+      source(t, "tile-src") + "</div>";
   }
 
-  function header(title, blurb, note) {
+  function header(title, blurb, note, periods) {
     const p = KS.state.person;
+    const picker = periods ? `<label class="period">Reporting period <select id="period">` +
+      Object.entries(periods).map(([k, v]) => `<option value="${esc(k)}"${k === period ? " selected" : ""}>${esc(v)}</option>`).join("") +
+      "</select></label>" : "";
     return `<header class="dash-head"><div><h1>${esc(title)}</h1><p>${esc(blurb)}</p></div>` +
-      `<p class="dash-who">${note || `Viewing as <strong>${esc(p.name)}</strong> · every tile is a certified query for this role, audited as “web”`}</p></header>`;
+      `<div class="dash-side"><div class="dash-tools"><span class="synth">Synthetic data</span>${picker}</div>` +
+      `<p class="dash-who">${note || `Viewing as <strong>${esc(p.name)}</strong> · each tile is a catalog metric, run with this role's permissions and logged`}</p></div></header>`;
   }
 
   function renderDash(d) {
     const kpis = d.tiles.filter((t) => t.kind === "kpi"), charts = d.tiles.filter((t) => t.kind !== "kpi");
-    dash.innerHTML = header(d.title, d.blurb) +
+    dash.innerHTML = header(d.title, d.blurb, null, d.periods) +
       `<div class="kpis">${kpis.map(kpiCard).join("")}</div>` +
       `<div class="tiles">${charts.map(chartCard).join("")}</div>`;
+    dash.querySelector("#period").addEventListener("change", (e) => {
+      period = e.target.value;
+      try { localStorage.setItem("keystone.period", period); } catch (err) { /* private mode */ }
+      load(current);
+    });
     for (const b of dash.querySelectorAll("button.ask")) {
       b.addEventListener("click", () => {
         location.hash = "#/chat";
@@ -152,7 +169,7 @@
     dash.innerHTML = '<div class="dash-loading"><div class="working"><i></i><i></i><i></i></div></div>';
     try {
       const url = name === "health" ? "/api/health"
-        : `/api/dashboard/${name}?user=${encodeURIComponent(KS.state.person.id)}`;
+        : `/api/dashboard/${name}?user=${encodeURIComponent(KS.state.person.id)}&period=${encodeURIComponent(period)}`;
       const res = await fetch(url);
       const data = await res.json();
       if (token !== loadToken) return;

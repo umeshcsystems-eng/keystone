@@ -1,5 +1,5 @@
 """
-Step 7.2: dashboards on the certified measures.
+Step 7.2: dashboards on the certified measures, with a reporting period.
 
 Each tile is a certified query, run for the person viewing the page through semantic.access,
 so roles apply (a tile outside the role comes back locked, with the reason) and every query is
@@ -19,8 +19,44 @@ from semantic import access, tools
 CAT = tools.CAT
 
 
-def kpi(measure: str, label: str) -> dict:
-    return {"kind": "kpi", "measure": measure, "title": label}
+def kpi(measure: str, label: str, note: str | None = None) -> dict:
+    return {"kind": "kpi", "measure": measure, "measures": [measure], "title": label, "note": note}
+
+
+# Reporting periods. They filter models that have a date (labor, purchasing, billing). Jobs and the
+# latest job forecasts are current snapshots, so their tiles say the period doesn't apply.
+PERIODS = {"all": "All time", "12m": "Last 12 months", "ytd": "Year to date", "2025": "2025", "2024": "2024"}
+DATE_BASIS = {"work_date": "by work date", "order_date": "by PO order date", "invoice_date": "by invoice date"}
+SNAPSHOT_BASIS = {"jobs": "all jobs to date · period doesn't apply",
+                  "job_financials": "latest forecast · period doesn't apply"}
+
+
+def period_range(period: str, today: date | None = None) -> tuple[date | None, date | None]:
+    today = today or date.today()
+    if period == "12m":        # this month and the 11 before it, so monthly charts show 12 whole bars
+        y, m = (today.year, today.month - 11) if today.month > 11 else (today.year - 1, today.month + 1)
+        return date(y, m, 1), today
+    if period == "ytd":
+        return date(today.year, 1, 1), today
+    if period.isdigit():
+        return date(int(period), 1, 1), date(int(period), 12, 31)
+    return None, None
+
+
+def _context(tile: dict, period: str, span: tuple) -> dict:
+    """What a tile's number is based on, in plain words, plus each measure's definition for hover."""
+    model = CAT.models[CAT.measures[tile["measures"][0]].model]
+    where = " · ".join(f"{k.replace('_', ' ')} = {v}" for k, v in (tile.get("where") or {}).items())
+    if model.time_column:
+        basis = f"{PERIODS[period]} · {DATE_BASIS.get(model.time_column, 'by date')}"
+        dates = span if period != "all" else (None, None)
+    else:
+        basis, dates = SNAPSHOT_BASIS.get(model.name, "period doesn't apply"), (None, None)
+    defs = {m: f"{CAT.measures[m].label}: {CAT.measures[m].description}" for m in tile["measures"]}
+    ask = tile.get("ask")
+    if ask and dates[0]:
+        ask = f"{ask} Use {PERIODS[period].lower()} only ({dates[0]} to {dates[1]})."
+    return {"basis": basis + (f" · {where}" if where else ""), "definitions": defs, "dates": dates, "ask": ask}
 
 
 def chart(kind: str, title: str, measures: list[str], by: list[str], ask: str, *, where: dict | None = None,
@@ -56,7 +92,8 @@ DASHBOARDS = {
             kpi("collected_amount", "Collected"),
             kpi("avg_days_to_pay", "Days to pay (avg)"),
             kpi("invoices_paid_late_pct", "Invoices paid late"),
-            kpi("projected_margin_pct", "Projected margin"),
+            kpi("projected_margin_pct", "Projected margin",
+                note="Calculated from each job's latest cost forecast. Not booked profit."),
             kpi("unbilled_amount", "Unbilled contract value"),
             chart("column", "Billed by month", ["billed_amount"], ["month"],
                   "How has monthly billing trended, and which months stand out?", span=2),
@@ -114,22 +151,27 @@ def _locked(tile: dict, exc: Exception, p: access.Principal | None = None) -> di
     return {**tile, "locked": True, "reason": reason}
 
 
-def build(name: str, user: str) -> dict:
-    """Run every tile of one dashboard for one person."""
+def build(name: str, user: str, period: str = "all") -> dict:
+    """Run every tile of one dashboard for one person, for one reporting period."""
+    if period not in PERIODS:
+        raise ValueError(f"unknown period '{period}'. Choose one of: {', '.join(PERIODS)}")
     spec = DASHBOARDS[name]
+    span = period_range(period)
+    tiles = [{**t, **_context(t, period, span)} for t in spec["tiles"]]
     out = []
     with db.warehouse() as conn:
         conn.autocommit = True
         p = access.load_principal(conn, user)
 
         # KPIs: one query per model, for the measures this person may see.
-        kpis = [t for t in spec["tiles"] if t["kind"] == "kpi"]
+        kpis = [t for t in tiles if t["kind"] == "kpi"]
         values: dict[str, float | None] = {}
         for model in dict.fromkeys(CAT.measures[t["measure"]].model for t in kpis):
             names = [t["measure"] for t in kpis if CAT.measures[t["measure"]].model == model]
             if model not in p.models:
                 continue
-            r = access.ask(conn, CAT, user, names, channel="web")
+            d_from, d_to = next(t["dates"] for t in kpis if CAT.measures[t["measure"]].model == model)
+            r = access.ask(conn, CAT, user, names, date_from=d_from, date_to=d_to, channel="web")
             values.update({c: _plain(v) for c, v in zip(r.columns, r.rows[0])} if r.rows else {})
         for t in kpis:
             m = t["measure"]
@@ -140,7 +182,7 @@ def build(name: str, user: str) -> dict:
                 out.append({**t, "value": values.get(m), "unit": CAT.measures[m].unit,
                             "label": CAT.measures[m].label})
 
-        for t in spec["tiles"]:
+        for t in tiles:
             if t["kind"] == "kpi":
                 continue
             try:
@@ -148,7 +190,8 @@ def build(name: str, user: str) -> dict:
             except access.AccessDenied as exc:
                 out.append(_locked(t, exc, p))
                 continue
-            r = access.ask(conn, CAT, user, t["measures"], by=t["by"], where=t["where"] or None, channel="web")
+            r = access.ask(conn, CAT, user, t["measures"], by=t["by"], where=t["where"] or None,
+                           date_from=t["dates"][0], date_to=t["dates"][1], channel="web")
             rows = [[_plain(v) for v in row] for row in r.rows]
             if t["min_count"]:
                 col, floor = t["min_count"]
@@ -161,7 +204,10 @@ def build(name: str, user: str) -> dict:
             if t["limit"]:
                 rows = rows[:t["limit"]]
             out.append({**t, "columns": r.columns, "rows": rows, "units": _units(t["measures"]), "sql": r.sql})
-    return {"name": name, "title": spec["title"], "blurb": spec["blurb"], "role": p.role, "tiles": out}
+    out = [{k: v for k, v in t.items() if k != "dates"} for t in out]
+    return {"name": name, "title": spec["title"], "blurb": spec["blurb"], "role": p.role, "tiles": out,
+            "period": period, "periods": PERIODS,
+            "range": [d.isoformat() if d else None for d in span]}
 
 
 def health() -> dict:

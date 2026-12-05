@@ -224,7 +224,18 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .dash-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 24px; margin-bottom: 20px; }
 .dash-head h1 { margin: 0 0 4px; font: 600 30px/1.15 var(--display); letter-spacing: -.02em; }
 .dash-head p { margin: 0; color: var(--muted); }
+.dash-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
+.dash-tools { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end; }
 .dash-who { font-size: 13px; color: var(--faint) !important; max-width: 460px; text-align: right; }
+.synth { font: 600 11px/1 var(--sans); letter-spacing: .06em; text-transform: uppercase; padding: 6px 9px;
+  border-radius: 999px; color: var(--key); border: 1px dashed currentColor; }
+.period { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+.period select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--line);
+  border-radius: 8px; padding: 6px 28px 6px 10px; cursor: pointer; }
+.kpi-note { margin: 0 0 6px; font-size: 12px; line-height: 1.35; color: var(--muted); }
+.info { display: inline-grid; place-items: center; width: 13px; height: 13px; margin-left: 6px; border-radius: 50%;
+  border: 1px solid currentColor; font: italic 600 9px/1 Georgia, serif; vertical-align: 1px; cursor: help; }
+.kpi-src[title], .tile-src[title] { cursor: help; }
 .dash-loading { display: grid; place-items: center; min-height: 40vh; }
 
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 14px; }
@@ -241,13 +252,13 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   font-size: 12.5px; color: var(--accent); cursor: pointer;
 }
 .ask:hover { background: var(--accent-soft); border-color: transparent; }
-.tile-src { margin: 12px 0 0; font: 11.5px var(--mono); color: var(--faint); }
+.tile-src { margin: 12px 0 0; font: 12px/1.4 var(--sans); color: var(--faint); }
 .kpi { padding: 14px 16px; }
 .kpi-label { margin: 0; font-size: 13px; color: var(--muted); }
 .kpi-value { margin: 4px 0 2px; font: 600 28px/1.15 var(--display); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .kpi-value.good { color: var(--accent); }
 .kpi-value.bad { color: var(--key); }
-.kpi-src { margin: 0; font: 11.5px var(--mono); color: var(--faint); }
+.kpi-src { margin: 0; font: 12px/1.4 var(--sans); color: var(--faint); }
 
 .locked { background: var(--sunk); box-shadow: none; border-style: dashed; }
 .locked-body { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; color: var(--faint); }
@@ -282,4 +293,11 @@ td.wrap { white-space: normal; min-width: 220px; color: var(--muted); }
   .tabs { order: 3; width: 100%; }
   .top { flex-wrap: wrap; }
   .dash-who { text-align: left; }
+  .dash-side { align-items: flex-start; }
+  .dash-tools { justify-content: flex-start; }
 }
+
+/* KPI cards: footers line up along the bottom even when one card carries a note. */
+.tile.kpi { display: flex; flex-direction: column; }
+.tile.kpi .kpi-src { margin-top: auto; padding-top: 6px; }
+.tile.kpi.locked { display: block; }

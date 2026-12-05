@@ -61,3 +61,25 @@ The tiles are declared in `web/dashboards.py`: adding one is a measure, a dimens
 type and a follow-up question. `scripts/web_smoke.py` checks a full dashboard for finance, an
 all-locked one for sales, a mixed one, data health, and a 404 for an unknown dashboard.
 
+
+### Reporting periods and labels
+
+Feedback on the first version: the KPI cards needed context (which period? which date?), and the
+word "certified" under each number could read as audited or company-approved figures. Changes:
+
+* A **reporting period** selector on each business dashboard: all time, last 12 months, year to
+  date, 2025, 2024. It filters models that have a date (labor by work date, purchasing by PO order
+  date, billing by invoice date) through the compiler's existing `date_from`/`date_to`.
+* Jobs and job forecasts are current snapshots, so their tiles say so ("latest forecast · period
+  doesn't apply") rather than quietly ignoring the selector.
+* Each tile's footer states what the number is based on instead of "certified", and hovering it
+  shows the catalog definition. In this project "certified" only means "defined once in the
+  metric catalog and checked against its DAX twin"; it never meant audited financials.
+* **Projected margin** carries a visible note: calculated from each job's latest cost forecast
+  (estimate at completion), not booked profit.
+* A **Synthetic data** label sits in every dashboard header, not only in the top banner.
+* "Ask about this" passes the selected period to the chat, so the follow-up answers the same
+  question the tile showed.
+
+`scripts/web_smoke.py` checks that 2025 billing is smaller than all-time billing, the 2025
+monthly chart has 12 bars, snapshot tiles are labeled, and an unknown period is rejected.

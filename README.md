@@ -25,7 +25,7 @@ allowed to see them, with every question audited.
     </td>
     <td width="50%" valign="top">
       <a href="docs/img/dashboard-finance.png"><img src="docs/img/dashboard-finance.png" alt="Finance dashboard with billed, collected, days to pay and monthly billing"></a>
-      <br><sub><b>Finance dashboard.</b> Every tile is a certified measure, run with the viewer's permissions and audited.</sub>
+      <br><sub><b>Finance dashboard.</b> Pick a reporting period; every tile says what it's based on (invoice date, or a forecast snapshot) and shows its definition on hover.</sub>
     </td>
   </tr>
   <tr>

@@ -13,7 +13,7 @@ A small Starlette app with one page and four JSON endpoints:
                           done  the final answer, tool details ("how I got this"), token counts
                           error something went wrong; the message says what
     POST /api/reset     forget a conversation
-    GET  /api/dashboard/{name}?user=…   one dashboard's tiles, run for that person (7.2)
+    GET  /api/dashboard/{name}?user=…&period=…   one dashboard's tiles for that person and period
     GET  /api/health    the pipeline's own vital signs (7.2)
 
 The browser is just another door into semantic.tools: same roles, same read-only database
@@ -159,9 +159,12 @@ async def dashboard(request: Request):
     if name not in dashboards.DASHBOARDS:
         return JSONResponse({"error": f"unknown dashboard '{name}'"}, status_code=404)
     try:
-        return JSONResponse(dashboards.build(name, request.query_params.get("user", "")))
+        return JSONResponse(dashboards.build(name, request.query_params.get("user", ""),
+                                             request.query_params.get("period", "all")))
     except access.AccessDenied as exc:
         return JSONResponse({"error": f"Refused: {exc}"}, status_code=403)
+    except ValueError as exc:
+        return JSONResponse({"error": str(exc)}, status_code=400)
 
 
 async def health(request: Request):

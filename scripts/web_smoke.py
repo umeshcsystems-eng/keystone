@@ -129,6 +129,15 @@ def main() -> int:
     health = client.get("/api/health").json()
     check(health["checks"]["fail"] == 0 and health["tests"]["total"] > 0, "data health: checks and tests reported")
     check(client.get("/api/dashboard/nope", params={"user": "hana"}).status_code == 404, "unknown dashboard is a 404")
+    y25 = client.get("/api/dashboard/finance", params={"user": "hana", "period": "2025"}).json()
+    k25 = {t["measure"]: t for t in y25["tiles"] if t["kind"] == "kpi"}
+    monthly = next(t for t in y25["tiles"] if t["title"] == "Billed by month")
+    check(0 < k25["billed_amount"]["value"] < kpis["billed_amount"]["value"] and len(monthly["rows"]) == 12
+          and "2025" in k25["billed_amount"]["basis"] and "doesn't apply" in k25["projected_margin_pct"]["basis"]
+          and "certified" not in k25["billed_amount"]["basis"],
+          f"period 2025: billed {k25['billed_amount']['value']:,.0f}, 12 months, snapshot tiles labeled")
+    check(client.get("/api/dashboard/finance", params={"user": "hana", "period": "1999x"}).status_code == 400,
+          "unknown period rejected")
 
     from loaders import db
     with db.warehouse() as conn:
