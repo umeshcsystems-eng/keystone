@@ -29,4 +29,14 @@ grep -q "Loaded now:              0" /tmp/second_cycle.txt
 step "6. Data quality: tests must pass; detectors must catch every planted problem"
 python -m loaders dq --verify
 
+step "7. Semantic layer: catalog, parity of every measure, safe query, search"
+python -m semantic sync
+python -m semantic parity
+python -m semantic query on_time_delivery_pct --by vendor_name --where item_category=Robot
+python -m semantic search "which suppliers deliver late" -k 3
+python -m semantic recall
+if python -m semantic query po_spend --by "vendor_name; DROP TABLE marts.dim_job" 2>/dev/null; then
+    echo "SAFETY FAILURE: an invalid dimension was accepted"; exit 1
+fi
+
 echo; echo "CI passed."

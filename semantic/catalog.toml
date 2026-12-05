@@ -1,0 +1,341 @@
+# =============================================================================
+# Certified measure catalog.
+#
+# Each measure has:
+#   sql        the certified SQL aggregate, evaluated over its model at any grain
+#   dax        the original Power BI (DAX) definition it was translated from
+#   reference  an independent, declarative definition used by the parity test
+#              (python -m semantic parity) to prove the SQL translation is right
+#   keywords   extra words people use for it, to help semantic search
+#
+# Translation rules used (DAX -> SQL):
+#   SUM(t[c])                         -> SUM(c)
+#   COUNTROWS(t)                      -> COUNT(*)
+#   AVERAGE(t[c])  (ignores blanks)   -> AVG(c)  (ignores NULLs)
+#   CALCULATE(expr, t[c] = TRUE())    -> expr FILTER (WHERE c)
+#   NOT ISBLANK(t[c])                 -> c IS NOT NULL
+#   DIVIDE(a, b)   (blank if b = 0)   -> a / NULLIF(b, 0)
+#   A ratio is always SUM(a) / SUM(b) at the grain asked for, never an
+#   average of per-row ratios: DAX evaluates DIVIDE in each filter context,
+#   which is exactly "divide the group's totals".
+# =============================================================================
+
+[models.labor]
+description = "Hours and labor cost from valid timesheet entries, one row per entry."
+time_column = "work_date"
+dimensions = ["year", "quarter", "month", "labor_category", "labor_code", "is_job_time", "employee_name",
+              "team", "department", "job_number", "machine_type", "customer_name", "industry", "pm_name"]
+
+[models.purchasing]
+description = "Purchase-order lines with spend and delivery performance, one row per PO line."
+time_column = "order_date"
+dimensions = ["year", "quarter", "month", "vendor_name", "item_category", "is_critical_part", "is_received",
+              "job_number", "machine_type", "customer_name"]
+
+[models.billing]
+description = "Customer invoices and payments, one row per invoice."
+time_column = "invoice_date"
+dimensions = ["year", "quarter", "month", "billing_trigger", "is_paid", "job_number", "machine_type",
+              "customer_name", "industry"]
+
+[models.jobs]
+description = "Jobs (one machine each) with schedule performance, one row per job."
+dimensions = ["job_number", "machine_type", "customer_name", "industry", "pm_name", "status", "po_year",
+              "current_stage", "is_shipped"]
+
+[models.job_financials]
+description = "Latest monthly estimate at completion per job. Filter status = active for live portfolio figures."
+dimensions = ["job_number", "machine_type", "customer_name", "industry", "pm_name", "status"]
+
+# ------------------------------------------------------------------- labor --
+[[measures]]
+name = "labor_hours"
+label = "Labor hours"
+model = "labor"
+unit = "hours"
+owner = "Manufacturing Operations"
+description = "Total hours recorded on valid timesheet entries, including overhead and paid time off."
+keywords = "time worked timesheet effort"
+sql = "SUM(hours)"
+dax = "Labor Hours = SUM(fct_labor_hours[hours])"
+reference = { kind = "sum", column = "hours" }
+
+[[measures]]
+name = "job_labor_hours"
+label = "Job labor hours"
+model = "labor"
+unit = "hours"
+owner = "Manufacturing Operations"
+description = "Hours charged to customer jobs (excludes overhead and paid time off)."
+keywords = "billable hours chargeable project hours"
+sql = "SUM(hours) FILTER (WHERE is_job_time)"
+dax = "Job Labor Hours = CALCULATE(SUM(fct_labor_hours[hours]), fct_labor_hours[is_job_time] = TRUE())"
+reference = { kind = "sum", column = "hours", where = { is_job_time = true } }
+
+[[measures]]
+name = "labor_cost"
+label = "Labor cost"
+model = "labor"
+unit = "usd"
+owner = "Finance"
+description = "Hours times each employee's loaded hourly cost, for all valid entries."
+keywords = "payroll cost wages spend on people"
+sql = "SUM(labor_cost)"
+dax = "Labor Cost = SUM(fct_labor_hours[labor_cost])"
+reference = { kind = "sum", column = "labor_cost" }
+
+[[measures]]
+name = "job_labor_cost"
+label = "Job labor cost"
+model = "labor"
+unit = "usd"
+owner = "Finance"
+description = "Labor cost charged to customer jobs (excludes overhead and paid time off)."
+keywords = "direct labor cost project labor cost"
+sql = "SUM(labor_cost) FILTER (WHERE is_job_time)"
+dax = "Job Labor Cost = CALCULATE(SUM(fct_labor_hours[labor_cost]), fct_labor_hours[is_job_time] = TRUE())"
+reference = { kind = "sum", column = "labor_cost", where = { is_job_time = true } }
+
+[[measures]]
+name = "utilization_pct"
+label = "Utilization %"
+model = "labor"
+unit = "ratio"
+owner = "Manufacturing Operations"
+description = "Share of worked hours (excluding paid time off) that were charged to customer jobs."
+keywords = "utilisation billable percentage capacity used busy"
+sql = "SUM(hours) FILTER (WHERE is_job_time) / NULLIF(SUM(hours) FILTER (WHERE labor_category <> 'paid time off'), 0)"
+dax = "Utilization % = DIVIDE([Job Labor Hours], CALCULATE([Labor Hours], fct_labor_hours[labor_category] <> \"paid time off\"))"
+reference = { kind = "ratio", numerator = { kind = "sum", column = "hours", where = { is_job_time = true } }, denominator = { kind = "sum", column = "hours", where = { labor_category = { not = "paid time off" } } } }
+
+[[measures]]
+name = "avg_hourly_cost"
+label = "Average hourly cost"
+model = "labor"
+unit = "usd"
+owner = "Finance"
+description = "Labor cost divided by labor hours: the blended loaded rate."
+keywords = "blended rate cost per hour"
+sql = "SUM(labor_cost) / NULLIF(SUM(hours), 0)"
+dax = "Average Hourly Cost = DIVIDE([Labor Cost], [Labor Hours])"
+reference = { kind = "ratio", numerator = { kind = "sum", column = "labor_cost" }, denominator = { kind = "sum", column = "hours" } }
+
+# -------------------------------------------------------------- purchasing --
+[[measures]]
+name = "po_spend"
+label = "PO spend"
+model = "purchasing"
+unit = "usd"
+owner = "Procurement"
+description = "Value of purchase-order lines (quantity times unit cost)."
+keywords = "material spend purchasing cost parts bought supplier spend"
+sql = "SUM(line_value)"
+dax = "PO Spend = SUM(fct_po_lines[line_value])"
+reference = { kind = "sum", column = "line_value" }
+
+[[measures]]
+name = "po_line_count"
+label = "PO lines"
+model = "purchasing"
+unit = "count"
+owner = "Procurement"
+description = "Number of purchase-order lines."
+keywords = "number of orders lines ordered"
+sql = "COUNT(*)"
+dax = "PO Lines = COUNTROWS(fct_po_lines)"
+reference = { kind = "count" }
+
+[[measures]]
+name = "on_time_delivery_pct"
+label = "On-time delivery %"
+model = "purchasing"
+unit = "ratio"
+owner = "Procurement"
+description = "Share of received PO lines that arrived on or before the promised date. Lines with no promised date or a data problem are excluded."
+keywords = "OTD supplier vendor reliability late deliveries punctual"
+sql = "COUNT(*) FILTER (WHERE is_on_time)::numeric / NULLIF(COUNT(*) FILTER (WHERE is_on_time IS NOT NULL), 0)"
+dax = "On-Time Delivery % = DIVIDE(CALCULATE(COUNTROWS(fct_po_lines), fct_po_lines[is_on_time] = TRUE()), CALCULATE(COUNTROWS(fct_po_lines), NOT ISBLANK(fct_po_lines[is_on_time])))"
+reference = { kind = "ratio", numerator = { kind = "count", where = { is_on_time = true } }, denominator = { kind = "count", where = { is_on_time = { not_null = true } } } }
+
+[[measures]]
+name = "avg_days_late"
+label = "Average days late"
+model = "purchasing"
+unit = "days"
+owner = "Procurement"
+description = "Average of received date minus promised date (negative means early), over lines where both are known."
+keywords = "supplier delay vendor lateness"
+sql = "AVG(days_late)"
+dax = "Average Days Late = AVERAGE(fct_po_lines[days_late])"
+reference = { kind = "avg", column = "days_late" }
+
+[[measures]]
+name = "avg_lead_time_days"
+label = "Average lead time (days)"
+model = "purchasing"
+unit = "days"
+owner = "Procurement"
+description = "Average days from order to receipt, over received lines."
+keywords = "lead time how long parts take to arrive"
+sql = "AVG(lead_time_days)"
+dax = "Average Lead Time = AVERAGE(fct_po_lines[lead_time_days])"
+reference = { kind = "avg", column = "lead_time_days" }
+
+# ----------------------------------------------------------------- billing --
+[[measures]]
+name = "billed_amount"
+label = "Billed amount"
+model = "billing"
+unit = "usd"
+owner = "Finance"
+description = "Total value invoiced to customers."
+keywords = "invoiced revenue billings"
+sql = "SUM(amount)"
+dax = "Billed = SUM(fct_invoices[amount])"
+reference = { kind = "sum", column = "amount" }
+
+[[measures]]
+name = "collected_amount"
+label = "Collected amount"
+model = "billing"
+unit = "usd"
+owner = "Finance"
+description = "Value of invoices that have been paid."
+keywords = "cash received payments collections"
+sql = "SUM(amount) FILTER (WHERE is_paid)"
+dax = "Collected = CALCULATE(SUM(fct_invoices[amount]), fct_invoices[is_paid] = TRUE())"
+reference = { kind = "sum", column = "amount", where = { is_paid = true } }
+
+[[measures]]
+name = "avg_days_to_pay"
+label = "Average days to pay"
+model = "billing"
+unit = "days"
+owner = "Finance"
+description = "Average days from invoice to payment, over paid invoices."
+keywords = "DSO collection time how fast customers pay"
+sql = "AVG(days_to_pay)"
+dax = "Average Days to Pay = AVERAGE(fct_invoices[days_to_pay])"
+reference = { kind = "avg", column = "days_to_pay" }
+
+[[measures]]
+name = "invoices_paid_late_pct"
+label = "Invoices paid late %"
+model = "billing"
+unit = "ratio"
+owner = "Finance"
+description = "Share of paid invoices that were paid after their due date."
+keywords = "late payers overdue customers"
+sql = "COUNT(*) FILTER (WHERE is_paid_late)::numeric / NULLIF(COUNT(*) FILTER (WHERE is_paid), 0)"
+dax = "Invoices Paid Late % = DIVIDE(CALCULATE(COUNTROWS(fct_invoices), fct_invoices[is_paid_late] = TRUE()), CALCULATE(COUNTROWS(fct_invoices), fct_invoices[is_paid] = TRUE()))"
+reference = { kind = "ratio", numerator = { kind = "count", where = { is_paid_late = true } }, denominator = { kind = "count", where = { is_paid = true } } }
+
+# -------------------------------------------------------------------- jobs --
+[[measures]]
+name = "job_count"
+label = "Jobs"
+model = "jobs"
+unit = "count"
+owner = "Project Management"
+description = "Number of jobs (one custom machine each)."
+keywords = "projects machines orders"
+sql = "COUNT(*)"
+dax = "Jobs = COUNTROWS(dim_job)"
+reference = { kind = "count" }
+
+[[measures]]
+name = "contract_value"
+label = "Contract value"
+model = "jobs"
+unit = "usd"
+owner = "Growth and Sales"
+description = "Total contract value of jobs."
+keywords = "sales bookings order value revenue"
+sql = "SUM(contract_value)"
+dax = "Contract Value = SUM(dim_job[contract_value])"
+reference = { kind = "sum", column = "contract_value" }
+
+[[measures]]
+name = "on_time_ship_pct"
+label = "On-time shipment %"
+model = "jobs"
+unit = "ratio"
+owner = "Project Management"
+description = "Share of shipped jobs that shipped on or before the date promised to the customer."
+keywords = "schedule performance late machines delivery to customer"
+sql = "COUNT(*) FILTER (WHERE is_on_time)::numeric / NULLIF(COUNT(*) FILTER (WHERE is_shipped), 0)"
+dax = "On-Time Ship % = DIVIDE(CALCULATE(COUNTROWS(fct_job_milestones), fct_job_milestones[is_on_time] = TRUE()), CALCULATE(COUNTROWS(fct_job_milestones), fct_job_milestones[is_shipped] = TRUE()))"
+reference = { kind = "ratio", numerator = { kind = "count", where = { is_on_time = true } }, denominator = { kind = "count", where = { is_shipped = true } } }
+
+[[measures]]
+name = "avg_ship_days_vs_promise"
+label = "Average ship days vs promise"
+model = "jobs"
+unit = "days"
+owner = "Project Management"
+description = "Average of actual ship date minus promised date for shipped jobs (positive means late)."
+keywords = "schedule slip lateness"
+sql = "AVG(ship_days_vs_promise)"
+dax = "Avg Ship Days vs Promise = AVERAGE(fct_job_milestones[ship_days_vs_promise])"
+reference = { kind = "avg", column = "ship_days_vs_promise" }
+
+[[measures]]
+name = "avg_po_to_ship_days"
+label = "Average PO-to-ship days"
+model = "jobs"
+unit = "days"
+owner = "Project Management"
+description = "Average calendar days from receiving the customer's PO to shipping the machine."
+keywords = "cycle time build duration how long a machine takes"
+sql = "AVG(po_to_ship_days)"
+dax = "Avg PO to Ship Days = AVERAGE(fct_job_milestones[po_to_ship_days])"
+reference = { kind = "avg", column = "po_to_ship_days" }
+
+# ---------------------------------------------------------- job financials --
+[[measures]]
+name = "projected_margin_pct"
+label = "Projected margin %"
+model = "job_financials"
+unit = "ratio"
+owner = "Finance"
+description = "(Contract value minus estimate at completion) divided by contract value, from each job's latest forecast. A ratio of totals, not an average of job percentages."
+keywords = "profitability EAC estimate at completion forecast profit"
+sql = "SUM(projected_margin_amount) / NULLIF(SUM(contract_value), 0)"
+dax = "Projected Margin % = DIVIDE(SUM(job_eac[contract_value]) - SUM(job_eac[eac_cost]), SUM(job_eac[contract_value]))"
+reference = { kind = "ratio", numerator = { kind = "sum", column = "projected_margin_amount" }, denominator = { kind = "sum", column = "contract_value" } }
+
+[[measures]]
+name = "margin_erosion_pct"
+label = "Margin erosion %"
+model = "job_financials"
+unit = "ratio"
+owner = "Finance"
+description = "(Quoted cost minus estimate at completion) divided by contract value. Negative means jobs are costing more than quoted."
+keywords = "cost overrun margin fade over budget"
+sql = "SUM(margin_gap_amount) / NULLIF(SUM(contract_value), 0)"
+dax = "Margin Erosion % = DIVIDE(SUM(job_eac[quoted_cost]) - SUM(job_eac[eac_cost]), SUM(job_eac[contract_value]))"
+reference = { kind = "ratio", numerator = { kind = "sum", column = "margin_gap_amount" }, denominator = { kind = "sum", column = "contract_value" } }
+
+[[measures]]
+name = "eac_cost"
+label = "Estimate at completion"
+model = "job_financials"
+unit = "usd"
+owner = "Finance"
+description = "Cost to date plus estimate to complete, from each job's latest forecast."
+keywords = "EAC forecast final cost"
+sql = "SUM(eac_cost)"
+dax = "EAC = SUM(job_eac[eac_cost])"
+reference = { kind = "sum", column = "eac_cost" }
+
+[[measures]]
+name = "unbilled_amount"
+label = "Unbilled contract value"
+model = "job_financials"
+unit = "usd"
+owner = "Finance"
+description = "Contract value not yet invoiced, from each job's latest forecast: the billing backlog."
+keywords = "backlog left to bill remaining revenue"
+sql = "SUM(unbilled_amount)"
+dax = "Unbilled = SUM(job_eac[contract_value]) - SUM(job_eac[billed_to_date])"
+reference = { kind = "sum", column = "unbilled_amount" }

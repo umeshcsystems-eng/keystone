@@ -38,7 +38,7 @@ flowchart LR
 | 2 | 1 | Raw-layer loaders: hourly incremental ERP copy (watermarks), daily file loads, run tracking, health checks | Done |
 | 3 | 2 | Typed staging views and the Kimball model: conformed dimensions, labor and purchasing facts, a job-milestone accumulating snapshot, a monthly job-financials snapshot (estimate at completion) | Done |
 | 4 | 2 | Data-quality checks that catch every injected problem, plus GitHub Actions CI | Done |
-| 5 | 3 | Certified measures catalog: measures written in DAX translated to SQL with parity tests; pgvector semantic search | |
+| 5 | 3 | Certified measures catalog: measures written in DAX translated to SQL with parity tests; pgvector semantic search | Done |
 | 6 | 4 | Read-only MCP server with per-person permissions and audit logging; Claude assistant; evaluation set; demo | |
 
 ## Quick start
@@ -59,6 +59,10 @@ python -m loaders cycle            # load ERP + timekeeping, rebuild the marts, 
 python simulate.py --days 7        # fast-forward a week, running the pipeline after each day
 python -m loaders runs             # the run log
 python -m loaders dq --verify      # data-quality tests + proof every planted problem is caught
+python -m semantic sync            # certified measures + search documents into the warehouse
+python -m semantic parity          # prove every SQL measure equals its DAX definition
+python -m semantic query on_time_delivery_pct --by vendor_name --where item_category=Robot
+python -m semantic search "which suppliers deliver late"
 pytest -q                          # determinism, no-future-leak and realism tests
 ```
 
@@ -78,7 +82,8 @@ Postgres listens on port **5433** on your machine (5432 inside the container), s
 ```
 generator/        simulator for the source systems (Step 1)
 source_erp/       ERP schema
-loaders/          warehouse loaders, run log, health checks (Step 2)
+loaders/          warehouse loaders, run log, health checks, build, data quality (Steps 2-4)
+semantic/         measure catalog, safe query compiler, parity tests, semantic search (Step 5)
 warehouse/        warehouse migrations (numbered SQL, applied once each)
 simulate.py       fast-forward the company and run the pipeline day by day
 scripts/ci.sh     the whole project from an empty database (what CI runs)
