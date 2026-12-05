@@ -9,7 +9,7 @@ blank on zero). Both are evaluated for the grand total and grouped by every
 dimension of the model, so a translation that is right in total but wrong per
 group is still caught.
 
-This is how a 170-measure DAX-to-SQL migration is made safe: each measure is
+This is how a large DAX-to-SQL migration is made safe: each measure is
 translated once, and parity proves it.
 """
 from __future__ import annotations

@@ -30,7 +30,7 @@ python simulate.py --days 7
 | Change in source structure | New column → added to raw automatically (schema drift) | Unexpected header → file refused (columns are positions, not names) |
 | Changed after load | New version stored (that's what history is for) | Refused: landed files must never change; checksum comparison |
 
-## Design decisions worth defending
+## Design decisions
 
 **Raw is text and append-only.** Raw stores every value as text and keeps every version of every row. A bad value in the source can never break a load, and you can always answer "what did this look like before?" Type conversion and choosing the latest version happen in staging (Step 3), where a mistake can be fixed and re-run without re-extracting anything.
 
@@ -71,11 +71,11 @@ SELECT count(*) AS rows, count(DISTINCT entry_id) AS entries            -- dupli
 FROM raw.timekeeping_entries;
 ```
 
-## Questions Jon might ask, and your answers
+## Trade-offs and limits
 
-- **Why a watermark and not a full copy every hour?** "Cost and load on the source. A full copy re-reads every row; incremental reads only what changed, and the `updated_at` index makes that query cheap."
-- **What can a watermark miss?** "Hard deletes, and changes made without touching `updated_at`. The key-count reconciliation catches deletes; for the rest I'd add a periodic full reconciliation, or use change data capture from the database log."
-- **Why the lookback window?** "A transaction can commit after my run read the source but carry an earlier `updated_at`. Re-reading the last hour picks those up, and the unique key throws away the duplicates."
-- **Why keep duplicates in raw?** "Raw is evidence. If I de-duplicate on load and my rule is wrong, the data is gone. In staging the rule is a view I can fix and re-run."
-- **How would you schedule this in production?** "Run `python -m loaders cycle` hourly with cron, GitHub Actions or an orchestrator like Airflow; the exit code and webhook alert handle failures. Each run is idempotent, so a retry is always safe."
-- **What happens if two cycles overlap?** "Today they'd both try to load the same window; the unique keys stop duplicates, but it wastes work. In production I'd take a Postgres advisory lock at the start of a cycle so only one runs at a time."
+- **Why a watermark and not a full copy every hour?** Cost and load on the source. A full copy re-reads every row; incremental reads only what changed, and the `updated_at` index makes that query cheap.
+- **What can a watermark miss?** Hard deletes, and changes made without touching `updated_at`. The key-count reconciliation catches deletes; for the rest I'd add a periodic full reconciliation, or use change data capture from the database log.
+- **Why the lookback window?** A transaction can commit after my run read the source but carry an earlier `updated_at`. Re-reading the last hour picks those up, and the unique key throws away the duplicates.
+- **Why keep duplicates in raw?** Raw is evidence. If I de-duplicate on load and my rule is wrong, the data is gone. In staging the rule is a view I can fix and re-run.
+- **How would you schedule this in production?** Run `python -m loaders cycle` hourly with cron, GitHub Actions or an orchestrator like Airflow; the exit code and webhook alert handle failures. Each run is idempotent, so a retry is always safe.
+- **What happens if two cycles overlap?** Today they'd both try to load the same window; the unique keys stop duplicates, but it wastes work. In production I'd take a Postgres advisory lock at the start of a cycle so only one runs at a time.

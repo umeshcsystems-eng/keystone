@@ -6,8 +6,8 @@ Step 6.4: run the assistant's evaluation set.
     python -m evals run --model claude-sonnet-5-5
     python -m evals report                  # show the last saved run, no API needed
 
-Each run is saved to evals/results/latest.json and latest.md, so the results can be shown
-in an interview even without a network connection or an API key.
+Each run is saved to evals/results/latest.json and latest.md, so the results can be
+reviewed later without a network connection or an API key.
 """
 from __future__ import annotations
 

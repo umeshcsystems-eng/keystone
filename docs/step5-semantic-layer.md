@@ -50,7 +50,7 @@ They're compared for the grand total **and grouped by every dimension of the mod
 | `utilization_pct` | forgot to exclude paid time off | lower utilization |
 | `avg_days_late` | blanks counted as zero | lateness understated |
 
-For a real 170-measure migration: translate each measure once, add its reference, and let parity in CI prove it, for every measure and every change.
+For a real migration of a large measure library: translate each measure once, add its reference, and let parity in CI prove it, for every measure and every change.
 
 ## The safe query compiler
 
@@ -75,9 +75,9 @@ Tested: `--by "vendor_name; DROP TABLE marts.dim_job"` is refused; a quote-injec
 
 **The HNSW lesson.** HNSW is approximate nearest-neighbour search. At its default breadth (`ef_search = 40`) it missed the obvious best match for "how busy is the shop" (utilization, similarity 0.34). An exact scan found it. Raising `ef_search` to 200 makes the index return the exact top results at this size, and `python -m semantic recall` checks that in CI (100% of the exact top 5 across six questions).
 
-## Questions Jon might ask
+## Trade-offs and limits
 
-- **How would you migrate 170 DAX measures?** "Translate each with fixed rules, record the original DAX next to the SQL, add a reference definition, and run parity against both totals and every dimension in CI. The classic failures (ratios averaged, blanks treated as zero, DIVIDE semantics) are exactly what parity catches."
-- **Why not let the assistant write SQL?** "Because then every answer needs a human to check the SQL. With a compiler over certified measures, the assistant can only ask for things that are already defined, owned and tested; the SQL is generated, parameterised, read-only and logged."
-- **Why the hashing embedder?** "So CI is deterministic and offline. The embedder is pluggable; for real use I'd use a neural model. The database, index and search code don't change."
-- **How do you know vector search works?** "Measure it: recall of the HNSW index against an exact scan, on fixed questions, in CI. That's how I found ef_search was too low."
+- **How would a large library of DAX measures be migrated?** Translate each with fixed rules, record the original DAX next to the SQL, add a reference definition, and run parity against both totals and every dimension in CI. The classic failures (ratios averaged, blanks treated as zero, DIVIDE semantics) are exactly what parity catches.
+- **Why not let the assistant write SQL?** Because then every answer needs a human to check the SQL. With a compiler over certified measures, the assistant can only ask for things that are already defined, owned and tested; the SQL is generated, parameterised, read-only and logged.
+- **Why the hashing embedder?** So CI is deterministic and offline. The embedder is pluggable; for real use I'd use a neural model. The database, index and search code don't change.
+- **How do you know vector search works?** Measure it: recall of the HNSW index against an exact scan, on fixed questions, in CI. That's how I found ef_search was too low.

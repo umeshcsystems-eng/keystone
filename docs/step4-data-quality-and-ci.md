@@ -55,9 +55,9 @@ On every push and pull request, GitHub starts an empty Postgres (pgvector image)
 
 `set -euo pipefail` stops at the first failure, so a red run points at the broken step. The same script runs locally against empty databases; that's how it was tested.
 
-## Questions Jon might ask
+## Trade-offs and limits
 
-- **Why not dbt tests or Great Expectations?** "Same ideas, fewer moving parts for a project this size: each test is a SQL query returning failing keys, which is exactly what a dbt test compiles to. If the team uses dbt, these port one to one."
-- **Why do monitors not fail the build?** "They measure the source, not the pipeline. The pipeline handles them correctly, and they're tracked every run. Failing CI on them would make builds permanently red, and people stop trusting red builds."
-- **How do you know your checks work?** "Planted problems with an answer key: I measure recall and precision. Without known problems, a check that never fires looks exactly like a check that's broken."
-- **What would you add with real data?** "Volume anomaly checks (row counts per load against a rolling average), freshness SLAs per table, and alert routing by owner."
+- **Why not dbt tests or Great Expectations?** Same ideas, fewer moving parts for a project this size: each test is a SQL query returning failing keys, which is exactly what a dbt test compiles to. If the team uses dbt, these port one to one.
+- **Why do monitors not fail the build?** They measure the source, not the pipeline. The pipeline handles them correctly, and they're tracked every run. Failing CI on them would make builds permanently red, and people stop trusting red builds.
+- **How do you know your checks work?** Planted problems with an answer key: I measure recall and precision. Without known problems, a check that never fires looks exactly like a check that's broken.
+- **What would you add with real data?** Volume anomaly checks (row counts per load against a rolling average), freshness SLAs per table, and alert routing by owner.

@@ -62,7 +62,7 @@ erDiagram
 
 **Slowly changing dimensions:** all Type 1, because no descriptive attribute changes in the source. If hourly cost could change, `dim_employee` would become Type 2 so historical labor cost uses historical rates.
 
-## Estimate at completion (the "SDC Reports" equivalent)
+## Estimate at completion
 
 ```
 blended_rate     = job labor cost to date / job labor hours to date
@@ -78,7 +78,7 @@ percent_complete = eng+build hours to date / (hours to date + etc hours)
 - PO data flags = answer key (18 received before order, 58 missing promised date).
 - Staging row counts = ERP row counts for every table.
 
-## What the model shows (findings worth discussing)
+## What the model shows
 
 - **Vendor reliability:** one robot vendor is on time 11% of the time (10.9 days late on average); another is on time 82%.
 - **Cash:** customers pay in about 45 days, and roughly two-thirds of invoices are paid after their due date.
@@ -86,9 +86,9 @@ percent_complete = eng+build hours to date / (hours to date + etc hours)
 - **Forecast optimism:** PM estimate-to-complete figures entered when a job is under a third complete predict only 85% of final hours; mid-job 93%; late 99%.
 - **A hypothesis the data rejected:** late critical parts push `parts_complete` later (about 16 to 20 days of slip as the worst delay grows) but do *not* predict late shipment (40–44% on time in every group). Schedule recovery and the 10-day promise buffer absorb most part delays; late shipping is driven more by short job durations (small machines have less slack against fixed lead times).
 
-## Questions Jon might ask
+## Trade-offs and limits
 
-- **Why views for staging but materialized views for marts?** "Staging is cheap and should always be current, so a view. Marts are queried often by people and the assistant, so they're stored and refreshed after each load, atomically."
-- **How do you handle duplicates?** "Two kinds. Technical duplicates, the same entry sent twice, are collapsed in staging by a deterministic rule: latest submission wins. Master-data duplicates, the same customer entered twice, are resolved in the dimension with an explicit match rule and survivorship rule, keeping the originals traceable."
-- **Why keep invalid rows?** "So the totals can be explained. Quarantined hours are visible with reasons; dropped hours would make labor cost wrong with no trail."
-- **How would you test this model?** "Reconciliations between layers, answer-key checks for every injected problem, and uniqueness and not-null tests on keys. That's Step 4, running in CI."
+- **Why views for staging but materialized views for marts?** Staging is cheap and should always be current, so a view. Marts are queried often by people and the assistant, so they're stored and refreshed after each load, atomically.
+- **How do you handle duplicates?** Two kinds. Technical duplicates, the same entry sent twice, are collapsed in staging by a deterministic rule: latest submission wins. Master-data duplicates, the same customer entered twice, are resolved in the dimension with an explicit match rule and survivorship rule, keeping the originals traceable.
+- **Why keep invalid rows?** So the totals can be explained. Quarantined hours are visible with reasons; dropped hours would make labor cost wrong with no trail.
+- **How would you test this model?** Reconciliations between layers, answer-key checks for every injected problem, and uniqueness and not-null tests on keys. That's Step 4, running in CI.

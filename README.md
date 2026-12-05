@@ -99,7 +99,6 @@ python -m evals report                                 # the last evaluation run
 bash scripts/ci.sh                                     # everything, from empty databases
 ```
 
-A five-minute walkthrough for presenting it live is in [docs/demo-script.md](docs/demo-script.md).
 
 ## Design decisions
 
@@ -151,7 +150,7 @@ keystone_about.py   the "independent prototype" banner shown on every interface
 simulate.py         fast-forward the company and run the pipeline day by day
 scripts/            ci.sh (the whole project from empty databases), mcp_smoke.py
 tests/              unit tests: determinism, realism, access policy, assistant loop, grader
-docs/               step-by-step build notes and the demo script
+docs/               step-by-step build notes
 ```
 
 ---

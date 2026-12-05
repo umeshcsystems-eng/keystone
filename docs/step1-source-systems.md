@@ -38,7 +38,7 @@ entry_id,employee_id,work_date,job_number,labor_code,hours,submitted_at
 123330,E1031,2026-11-23,J-26018,SERVICE,5.0,2026-11-24 23:06:00
 ```
 
-## Key ideas, in plain words
+## Key ideas
 
 **Deterministic simulation.** The whole world comes from one seed (`SEED = 1998` in `config.py`), so everyone who runs the code gets identical data. That matters because tests, demos and Step 4's data-quality checks can assert exact results. Faker is pinned in `requirements.txt` because its output changes between versions.
 
@@ -65,7 +65,7 @@ entry_id,employee_id,work_date,job_number,labor_code,hours,submitted_at
 | Item with no unit cost | ERP | Flag; fall back to PO line cost |
 | Same customer entered twice | ERP | Flag for master-data cleanup |
 
-## Try it yourself (15 minutes)
+## Exploring the data
 
 ```sql
 -- Connect: make psql-erp   (or: docker exec -it keystone-postgres psql -U keystone -d erp)
@@ -93,15 +93,9 @@ UNION ALL
 SELECT 'purchase_orders', COUNT(*) FROM erp.purchase_orders, today WHERE updated_at::date = today.d;
 ```
 
-## Questions Jon might ask, and your answers
+## Trade-offs and limits
 
-- **Why simulate instead of using a public dataset?** "No public dataset has engineer-to-order project data with quotes, BOMs, POs, labor and milestones linked together. Simulating it let me control the realism, plant known problems, and test that my pipeline catches them."
-- **How do you know the data is realistic?** "Tests assert guard rails: on-time delivery between 30% and 80%, job counts in range, margins around 25–30%, daily hours capped at 11. The generator also builds in cause and effect, so analysis finds real patterns."
-- **Why the updated_at column?** "It's the contract for incremental loads. The warehouse copies only rows changed since its last watermark, which is what makes an hourly copy cheap."
-- **What would differ with a real ERP?** "Deletes and back-dated changes. A real ERP can hard-delete rows or change data without touching updated_at, so I'd add a periodic full reconciliation of row counts and key sets, or use change data capture from the database log."
-
-## Before Step 2
-
-1. Run the quick start and the three queries above.
-2. Read `materialize.py` top to bottom; it's the shortest file and explains the whole simulation.
-3. Open one CSV in `data/landing/timekeeping/` and find an injected problem using `data/answer_key/injected_issues.csv`.
+- **Why simulate instead of using a public dataset?** No public dataset has engineer-to-order project data with quotes, BOMs, POs, labor and milestones linked together. Simulating it let me control the realism, plant known problems, and test that my pipeline catches them.
+- **How do you know the data is realistic?** Tests assert guard rails: on-time delivery between 30% and 80%, job counts in range, margins around 25–30%, daily hours capped at 11. The generator also builds in cause and effect, so analysis finds real patterns.
+- **Why the updated_at column?** It's the contract for incremental loads. The warehouse copies only rows changed since its last watermark, which is what makes an hourly copy cheap.
+- **What would differ with a real ERP?** Deletes and back-dated changes. A real ERP can hard-delete rows or change data without touching updated_at, so I'd add a periodic full reconciliation of row counts and key sets, or use change data capture from the database log.

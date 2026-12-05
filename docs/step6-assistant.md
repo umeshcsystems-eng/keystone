@@ -70,7 +70,7 @@ did (which tools, which measures, nothing forbidden) and what it said.
 ```
 python -m evals run          # all 25 cases; saves evals/results/latest.json and latest.md
 python -m evals run --only pm-job-margin,fin-po-spend-refused
-python -m evals report       # the last saved run, no API key needed (interview fallback)
+python -m evals report       # the last saved run, no API key needed
 ```
 
 The first live run on the laptop found one real issue: when Hana asked for PO spend, search had
@@ -86,15 +86,12 @@ that's the point of an eval set: it turns "seems fine" into a number you can tra
 `python -m evals run --only …` saves to `partial.json`/`partial.md`, so a quick rerun of a few
 cases never overwrites the full run in `latest.*`.
 
-## 6.5 Polish and demo
+## 6.5 Documentation
 
-The README now leads with a results table (every number links to the command that proves it),
-an updated architecture diagram, design decisions, and what I'd build next.
-`docs/demo-script.md` is a five-minute live walkthrough with what to say at each step, fallbacks
-for when the network or Docker misbehaves, and answers to the questions interviewers usually ask.
+The README leads with a results table where every number links to the command that proves it,
+followed by the architecture, design decisions and next steps.
 
 ## Every interface says who built it
 
 `keystone_about.py` holds the banner shown by the assistant (and later the dashboard):
-an independent working prototype, built from scratch, synthetic data, not affiliated with SDC.
-A credit line naming Jon Culp appears only when `KEYSTONE_CREDIT=1` is set.
+an independent working prototype, synthetic data, not affiliated with SDC.
