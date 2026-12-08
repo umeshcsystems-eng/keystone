@@ -146,7 +146,7 @@ bash scripts/ci.sh                                     # everything, from empty 
   first run scored 24 of 25; the miss was the grader being too strict, which was fixed and pinned with a
   regression test.
 
-## What I'd do next
+## do next
 
 * Run the cycle on a scheduler (Airflow or Dagster) instead of the simulator loop, with alerts to Teams.
 * Replace `--as` with real sign-in (SSO) so the assistant knows who's asking without being told.
