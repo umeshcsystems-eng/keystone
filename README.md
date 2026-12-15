@@ -95,7 +95,7 @@ Every step is its own commit, in order; `docs/` has the notes for each.
 | 5 | Certified measure catalog: DAX translated to SQL with parity tests, a safe query compiler, pgvector semantic search | [step 5](docs/step5-semantic-layer.md) |
 | 6 | Per-person permissions and an append-only audit log; a read-only MCP server; a Claude assistant; a 25-case evaluation set | [step 6](docs/step6-assistant.md) |
 | 7 | Web chat with streaming answers, role switcher and "how I got this" (7.1); dashboards on the same measures (7.2) | [step 7](docs/step7-web.md) |
-| 8 *(in progress)* | **Job Watch agent.** 8.1: answer key, SQL baseline, grader, backtest over 10 past dates (bar to beat: F1 0.44). 8.2: six read-only, audited investigation tools and a signal check (the baseline's parts rule is pure noise; PO commitments are the early cost warning). 8.3: the agent loop (one conversation per job, a checked verdict form with a grounding check, traces, a morning digest), a scripted stand-in for testing, and two fixes to the exam (the key now matches the books; balanced accuracy). Rules over the agent's tools: 0.72 balanced vs the baseline's 0.50 | [step 8](docs/step8-jobwatch.md) |
+| 8 | **Job Watch agent.** Reviews every open job each morning for late shipment or cost overrun. Exam first (answer key, backtest over 218 snapshots: SQL rules 0.50 balanced), then six read-only audited tools with a signal check (rules over them: 0.72), then the agent: one conversation per job, a checked verdict form where every number traces to a tool, traces, a morning digest, a rule screen plus Claude's judgment, and a nightly run with a run log and cost limits | [step 8](docs/step8-jobwatch.md) |
 
 ## Try it
 

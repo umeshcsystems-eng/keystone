@@ -11,10 +11,10 @@ This step is built in small pieces, and each piece comes with the lesson behind 
 |---|---|---|
 | 8.1 ✓ | Answer key, a rule-based baseline, a grader, a backtest over 10 past dates | Decide how you'll grade an agent before you build it |
 | 8.2 ✓ | Six read-only investigation tools, a signal check | An agent is only as good as its tools |
-| **8.3** ✓ | The agent loop: one conversation per job, a checked verdict form, traces, a morning digest; and two fixes to the exam | Structured output, guardrails, stopping, testing without the model |
-| 8.4 | Backtest the agent against the baseline; an LLM judge for brief quality | Evals tell you whether a change helped |
-| 8.5 | Run it nightly: run log, traces, cost limits, failure handling | Operating an agent is most of the work |
-| 8.6 | A review queue in the web app: approve or dismiss each brief | A person stays in charge |
+| 8.3 ✓ | The agent loop: one conversation per job, a checked verdict form, traces, a morning digest; and two fixes to the exam | Structured output, guardrails, stopping, testing without the model |
+| 8.4 ✓ | Read the first real run; fix its caution with a rule screen and company base rates | A real run teaches more than a demo |
+| 8.5 ✓ | `nightly` command, run log, loud failures, Windows Task Scheduler | Operating an agent is mostly boring code |
+| next | A review queue in the web app; Claude backtested on held-out dates; an LLM judge for brief quality | Left for later, see the end |
 
 ---
 
@@ -368,6 +368,80 @@ summary that says more than the evidence does.
 
 ---
 
+## 8.4 · What the first real run taught
+
+Claude (`claude-haiku-5-5`) reviewed the 21 open jobs on 11 December: 105 tool calls,
+33 seconds, 262,510 input and 32,126 output tokens.
+
+| 11 December, 21 jobs (10 really at risk) | Balanced | Flagged | Precision | Recall |
+|---|---|---|---|---|
+| Fixed rules over the tools (`facts`) | 0.53 | 14 | 50% | 70% |
+| Claude, prompt v1 | 0.55 | 3 | 67% | 20% |
+
+Twenty-one jobs is too few to rank them, but the *shape* is clear: **Claude was far
+too cautious.** It saw the warning signs and explained them away:
+
+* **J-26042**: its own summary named purchase orders 15.6% above typical and a forecast at −0.8% where similar jobs sit at −9.2%, then concluded "on track". It really ends 13% over on material.
+* **J-26037**: forecast 10.3% over quote (typical: 3%), up 10.5 points in a month. "On track." It really ends 43% over.
+* **J-26026**: promised for 10 December, still unshipped on the 11th. "On track." It ships 8 days late.
+
+The run also found two bugs in the code around the model: the grounding check
+treated the 5 in a quoted field name (`more_than_5_days`) as a made-up number and
+rejected 15 of 21 good verdicts, and the opening said "−1 days away". Both fixed
+(8.3.1). *A guardrail that cries wolf gets ignored. Test guardrails on real model
+output, not only on your own examples.*
+
+### The fix: a rule screen, and the company's base rates (prompt v2)
+
+Two changes, both aimed at the caution:
+
+1. **The rule screen goes first.** Code runs the `facts` rules (0.72 balanced on 218 past snapshots) on each job and puts their call in the opening: *"The screening rules say: LATE, OVER BUDGET (last part lands 6 days after the latest safe date; material committed 10.3% vs typical)."* Claude checks that call with the tools, and may overrule it only with evidence, saying why. Every overrule is listed in the digest.
+2. **The prompt states the base rates.** About half of open jobs end in trouble; the typical job already ends about 8% over its quote, so a job running above typical on cost usually ends over budget. And: *decide on what is more likely than not; low confidence still means choosing.*
+
+That's a common production pattern: **rules for consistency, the model for
+judgment and explanation**. The rules never miss what they're built to catch; the
+model catches what they can't (a promise date already passed, a forecast already
+explaining a late part) and writes the brief a PM reads.
+
+```
+python -m jobwatch run                                        # prompt v2, today's jobs
+python -m jobwatch grade --from jobwatch/results/agent-<date>.json
+```
+
+## 8.5 · Running it every night
+
+```
+python -m jobwatch nightly       # review, save, log; exits 1 if any job errored or stayed undecided
+python -m jobwatch runs          # the run log: one line per run
+```
+
+* **One command** for the scheduler: `scripts/jobwatch_nightly.ps1` (the schtasks line is at the top of the file). The scheduler only sees an API key saved with `setx`, not one set in a single window.
+* **A run log** (`jobwatch/results/runlog.jsonl`): model, prompt version, jobs, flags, overrules, problems, tokens, seconds. Drift shows up here first: flags creeping up, tokens per job growing, a new prompt version that suddenly overrules the screen a lot.
+* **Loud failures**: exit code 1 marks the scheduled run failed, instead of a quiet, half-empty brief.
+* **Cost limits**: the per-run token budget from 8.3 (`JOBWATCH_TOKEN_BUDGET`).
+
+## What I'd do next
+
+* **A review queue in the web app.** Each flagged job's brief with approve / dismiss, so a PM stays in charge and every decision becomes a label for the next eval.
+* **Backtest Claude on held-out dates.** About 12,000 input tokens per job review; 10 dates is about 2.7 million. Tune on some dates, report on others.
+* **An LLM judge** that scores each brief for being specific, correct and actionable, checked against a few briefs graded by hand.
+
+## Step 8 in one paragraph
+
+I built an agent that reviews every open job each morning and flags the ones
+heading for a late shipment or a cost overrun. I wrote the exam first: an answer
+key from the simulation's hidden future and a backtest over 218 past job snapshots.
+The SQL rules scored 0.50, no better than flagging everything. I gave the agent six
+read-only, audited tools and checked that their facts carried signal. That showed
+the old parts rule was pure noise and purchase-order commitments were the early
+cost warning. Rules over those tools reached 0.72. The agent runs one conversation
+per job, fills in a checked verdict form where every number must trace to a tool,
+and leaves a trace. Its first real run was far too cautious, and it exposed two
+bugs: one in my guardrail, one in my answer key. The fix pairs a rule screen with
+the model's judgment. It runs nightly with a run log and cost limits.
+
+---
+
 ## Words worth knowing from this step
 
 * **Ground truth / answer key**: the correct answers you grade against.
@@ -391,3 +465,6 @@ summary that says more than the evidence does.
 * **Trace**: the record of an agent's turns, tool calls and results. The agent's working.
 * **Prompt caching**: the API stores the start of a prompt so that repeating it costs much less.
 * **Stand-in model**: a fake or scripted model behind the same interface, for testing the loop without the real one.
+* **Rule screen**: cheap, consistent rules that make a first call; the model checks it and can overrule with evidence.
+* **Base rate (in a prompt)**: telling the model how often the outcome usually happens, so it doesn't default to "nothing's wrong".
+* **Run log**: one line per run, for spotting drift and cost creep over time.

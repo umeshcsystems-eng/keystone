@@ -186,3 +186,26 @@ def test_the_real_sdk_builds_a_valid_request(monkeypatch):
     assert [r["type"] for r in results] == ["tool_result"] * 3 and results[-1]["cache_control"]
     assert "cache_control" not in second["messages"][0]["content"][-1]     # only the newest block is marked
     assert rv.tokens == {"input": 2400, "output": 180, "cache_read": 800, "cache_write": 0}
+
+
+def test_the_screen_goes_into_the_opening_and_overrules_are_recorded(tmp_path, monkeypatch):
+    monkeypatch.setattr(agent, "RESULTS", tmp_path)
+    calm = {**GOOD, "late": False, "over_budget": False, "causes": [],
+            "summary": "Slip is inside the buffer once the design catch-up is counted."}
+    model = Scripted([[("get_schedule", {}), ("get_forecast", {})], [("submit_verdict", calm)]])
+    model.name = "claude-test"
+    monkeypatch.setattr(agent, "make_model", lambda name: model)
+    out = agent.run(AS_OF, "claude-test", call_tool=fake_tools([]))
+    assert "The screening rules say: LATE, OVER BUDGET" in model.requests[0]["messages"][0]["content"][0]["text"]
+    j = out["jobs"]["J-1"]
+    assert j["screen"]["late"] and j["overturned"] == ["late", "over_budget"]
+    assert "overruled the screening rules (1)" in agent.digest(out)
+
+
+def test_nightly_logs_every_run_and_fails_loudly(tmp_path, monkeypatch):
+    from jobwatch import ops
+    monkeypatch.setattr(agent, "RESULTS", tmp_path)
+    monkeypatch.setattr(ops, "LOG", tmp_path / "runlog.jsonl")
+    out = agent.run(AS_OF, "facts", call_tool=fake_tools([]))
+    row = ops.log_run(out, 0)
+    assert row["jobs"] == 1 and row["undecided"] == 0 and "facts" in ops.show_log()

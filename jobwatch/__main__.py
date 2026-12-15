@@ -12,6 +12,8 @@ Job Watch (Step 8): finds open jobs that are drifting toward a late shipment or 
     python -m jobwatch run                          # the agent with Claude (needs ANTHROPIC_API_KEY)
     python -m jobwatch run --jobs J-26042,J-26026   # just these jobs
     python -m jobwatch trace J-26042                # how the agent reached its verdict, turn by turn
+    python -m jobwatch nightly                      # the scheduled run: review, save, log, exit 1 on trouble
+    python -m jobwatch runs                         # the run log
     python -m jobwatch grade --from jobwatch/results/agent-2026-12-11.json   # grade a saved run again, free
 """
 from __future__ import annotations
@@ -52,6 +54,9 @@ def main() -> None:
                                    "$JOBWATCH_MODEL or the assistant's model)")
     r.add_argument("--jobs", help="comma-separated job numbers (default: every open job)")
     r.add_argument("--workers", type=int, default=4, help="jobs reviewed in parallel")
+    n = sub.add_parser("nightly", help="the scheduled run: review, save, log, and fail loudly (8.5)")
+    n.add_argument("--model", help="as for run; 'facts' if you want no API calls")
+    sub.add_parser("runs", help="the run log: one line per nightly or manual run")
     tr = sub.add_parser("trace", help="show how a verdict was reached")
     tr.add_argument("job")
     tr.add_argument("--detector", default=None, help="agent or facts (default: the most recent)")
@@ -71,17 +76,27 @@ def main() -> None:
     g.add_argument("--fresh", action="store_true")
     args = ap.parse_args()
 
+    if args.cmd == "runs":
+        from . import ops
+        print("\n" + ops.show_log() + "\n")
+        return
+
+    if args.cmd == "nightly":
+        from . import ops
+        raise SystemExit(ops.nightly(args.model))
+
     if args.cmd == "run":
         from . import agent
         model = args.model or agent.MODEL
         only = [j.strip() for j in args.jobs.split(",")] if args.jobs else None
         print(f"\n  Job Watch: reviewing open jobs with {model} ...")
+        import time
+        from . import ops
+        t0 = time.time()
         out = agent.run(None, model, only=only, workers=args.workers)
-        name = f"{out['detector']}-{out['as_of']}"
-        (agent.RESULTS / f"{name}.json").write_text(json.dumps(out, indent=1, default=str))
-        text = agent.digest(out)
-        (agent.RESULTS / f"{name}.md").write_text(text + "\n")
-        print("\n" + text)
+        name = ops.save(out)
+        ops.log_run(out, t0)
+        print("\n" + agent.digest(out))
         print(f"  Saved: jobwatch/results/{name}.json and .md · traces: jobwatch/results/traces/{out['detector']}/{out['as_of']}/")
         print(f"  Grade it (free): python -m jobwatch grade --from jobwatch/results/{name}.json\n")
         return

@@ -5,3 +5,4 @@ agent-*
 facts-*
 # reports are regenerated on every run, so they are not tracked
 *.md
+runlog.jsonl
