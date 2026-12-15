@@ -95,6 +95,7 @@ Every step is its own commit, in order; `docs/` has the notes for each.
 | 5 | Certified measure catalog: DAX translated to SQL with parity tests, a safe query compiler, pgvector semantic search | [step 5](docs/step5-semantic-layer.md) |
 | 6 | Per-person permissions and an append-only audit log; a read-only MCP server; a Claude assistant; a 25-case evaluation set | [step 6](docs/step6-assistant.md) |
 | 7 | Web chat with streaming answers, role switcher and "how I got this" (7.1); dashboards on the same measures (7.2) | [step 7](docs/step7-web.md) |
+| 8 *(in progress)* | **Job Watch agent.** 8.1: answer key from the simulation's hidden future, a SQL-rule baseline, a grader and a 10-date backtest. Bar to beat: F1 0.44 | [step 8](docs/step8-jobwatch.md) |
 
 ## Try it
 
