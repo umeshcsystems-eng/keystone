@@ -120,6 +120,15 @@ def test_grounding_allows_rounding_dates_and_ids():
     assert agent.ungrounded("J-26042 is 16% above typical, safe date 2027-01-04, 16.9% complete", result) == []
     assert agent.ungrounded("safe date 2027-02-01", result) == ["2027-02-01"]
     assert agent.ungrounded("commitments 22% above typical", result) == ["22"]
+    # field names quoted by the model aren't claims (first real run: "more_than_5_days" was rejected)
+    hist = '{"share_shipped_more_than_5_days_late_pct": 16, "avg_days_vs_promise": 1.4}'
+    assert agent.ungrounded("share_shipped_more_than_5_days_late_pct 16, avg_days_vs_promise 1.4", hist) == []
+    assert agent.ungrounded("16% of past jobs shipped more than 5 days late", hist) == ["5"]
+
+
+def test_the_opening_says_plainly_when_the_promise_has_passed():
+    assert "1 day ago, and it has not shipped" in agent.opening({**JOB, "days_to_promise": -1}, AS_OF)
+    assert "60 days away" in agent.opening(JOB, AS_OF)
 
 
 def test_job_tools_take_no_arguments():

@@ -107,7 +107,7 @@ python -m jobwatch backtest --with baseline   # 10 dates, ~1.5 minutes
 > than flagging everything. On "late" alone it scores 0.56, on "over budget" 0.61. The
 > story below is unchanged; the numbers in this section are the original 8.1 run.
 
-Full report: [`jobwatch/results/baseline.md`](../jobwatch/results/baseline.md).
+Full report: `jobwatch/results/baseline.md` (written each time you run it).
 
 The rules *see* the warning signs but can't *judge* them. After design release they
 catch 92% of at-risk jobs, but they raise 82 false alarms to find 37 real ones. Most
@@ -188,7 +188,7 @@ python -m jobwatch signal        # ~2 minutes the first time, then cached
 
 *(Over-budget rows re-scored in 8.3 against the corrected key; the late rows didn't change.)*
 
-Full table: [`jobwatch/results/signal.md`](../jobwatch/results/signal.md).
+Full table: `jobwatch/results/signal.md` (written each time you run it).
 
 What it taught us, in order:
 
@@ -314,7 +314,7 @@ the rules are the product.
 | **Fixed rules over the agent's tools** (`facts`) | **0.72** | **0.61** | **0.70** | **0.66** | 71% |
 | Claude agent | *your run, then 8.4* | | | | |
 
-Full report: [`jobwatch/results/facts.md`](../jobwatch/results/facts.md). The rules'
+Full report: `jobwatch/results/facts.md` (written each time you run it). The rules'
 thresholds were picked while looking at these same 10 dates, so 0.72 is flattering.
 8.4 grades everything on dates nobody tuned on.
 

@@ -192,7 +192,9 @@ def get_schedule(conn, as_of: date, job_number: str) -> dict:
                 "median_days_vs_promise": round(float(sim["median"]), 1),
                 "worst_fifth_days_vs_promise": round(float(sim["p80"]), 1)}
                if sim["n"] else {"jobs": 0, "note": "no shipped job had a comparable slip at this milestone"})
+    overdue = (as_of - j["promised_ship_date"]).days if not j["actual_ship_date"] else 0
     return {"job_number": j["job_number"], "machine_type": j["machine_type"], **f,
+            **({"already_past_promised_date_unshipped_days": overdue} if overdue > 0 else {}),
             "similar_past_jobs": {"rule": f"shipped jobs whose {col} slipped "
                                           + (f"{s}+ days" if f["slip_is_still_growing"] else f"about {s} days"),
                                   **similar}}

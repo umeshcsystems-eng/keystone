@@ -139,10 +139,12 @@ def job_tool_specs() -> list[dict]:
 
 
 def opening(job: dict, as_of: date) -> str:
-    eac = job.get("eac_vs_quote")
+    eac, days = job.get("eac_vs_quote"), job["days_to_promise"]
+    when = (f"{days} days away" if days > 0 else "today" if days == 0 else
+            f"{-days} day{'s' if days < -1 else ''} ago, and it has not shipped")
     return (f"Today is {as_of.isoformat()}. Review job {job['job_number']} ({job['machine_type']}): stage "
-            f"{job['current_stage']}, promised ship date {job['promised_ship_date']} ({job['days_to_promise']} days "
-            f"away), {round(100 * (job.get('percent_complete') or 0))}% complete"
+            f"{job['current_stage']}, promised ship date {job['promised_ship_date']} ({when}), "
+            f"{round(100 * (job.get('percent_complete') or 0))}% complete"
             + (f", latest cost forecast {round(100 * eac, 1):+}% vs quote." if eac is not None else ".")
             + " Investigate it and submit your verdict.")
 
@@ -151,6 +153,9 @@ def opening(job: dict, as_of: date) -> str:
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 _IDS = re.compile(r"\b(?:J|PO)-[\d-]+\b")
 _NUM = re.compile(r"-?\d+(?:\.\d+)?")
+# In the model's own words, only stand-alone numbers count: the 5 inside "more_than_5_days" is part of a
+# field name, not a claim (found on the first real run: it rejected 15 of 21 good verdicts).
+_CLAIM = re.compile(r"(?<![A-Za-z_\d.])-?\d+(?:\.\d+)?(?![A-Za-z_\d])")
 
 
 def _numbers(obj, out: set[float]) -> set[float]:
@@ -173,7 +178,7 @@ def ungrounded(fact: str, result_json: str) -> list[str]:
     """Numbers and dates in a fact that don't appear in the tool result it cites (rounding allowed)."""
     missing = [d for d in _DATE.findall(fact) if d not in result_json]
     known = _numbers(json.loads(result_json), set())
-    for x in _NUM.findall(_IDS.sub(" ", _DATE.sub(" ", fact))):
+    for x in _CLAIM.findall(_IDS.sub(" ", _DATE.sub(" ", fact))):
         v = abs(float(x))
         if not any(abs(v - abs(k)) <= max(0.51, 0.01 * abs(k)) for k in known):
             missing.append(x)

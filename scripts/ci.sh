@@ -105,7 +105,7 @@ PY
 
 step "12. Job Watch agent loop (Step 8.3), with the scripted model: no API key, no cost"
 python -m jobwatch run --model facts > /tmp/jobwatch_run.txt
-RUN=$(ls -t jobwatch/results/facts-*.json | head -1)
+RUN=$(python -c "import glob, os; print(max(glob.glob('jobwatch/results/facts-*.json'), key=os.path.getmtime))")
 python - "$RUN" <<'PY'
 import json, sys
 out = json.load(open(sys.argv[1]))
@@ -113,6 +113,8 @@ jobs = out["jobs"].values()
 assert jobs and all(j["decided"] and not j["problems"] and not j["error"] for j in jobs), "AGENT FAILURE: a job wasn't cleanly decided"
 print(f"{len(out['jobs'])} jobs reviewed, {sum(j['at_risk'] for j in jobs)} flagged, every verdict passed validation")
 PY
-python -m jobwatch grade --from "$RUN" | head -3
+# write to a file, then show the top: piping into head can kill python mid-print (a flaky "broken pipe")
+python -m jobwatch grade --from "$RUN" > /tmp/jobwatch_grade.txt
+head -4 /tmp/jobwatch_grade.txt
 
 echo; echo "CI passed."
