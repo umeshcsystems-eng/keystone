@@ -139,7 +139,7 @@ Each tool answers one question a project manager would ask:
 | `get_schedule(job)` | How far behind is it, and does that matter? | each milestone planned vs actual (or overdue), the buffer before the promise date, and **how similar past jobs really shipped** |
 | `get_parts(job)` | Will a part hold up the build? | late or open critical lines, each vendor's track record, expected arrival, and whether the last part lands after the **latest safe date** |
 | `get_hours(job)` | Are we burning hours faster than planned? | hours vs quote per phase, and pace vs a normal job |
-| `get_forecast(job)` | Is the cost forecast drifting? | monthly EAC vs quote, last month's change, and how much this PM's past forecasts grew |
+| `get_forecast(job)` | Is the cost going to overrun? | monthly EAC vs quote and its trend, **material already committed on POs vs what past jobs of the same type had committed at the same point**, and how much this PM's past forecasts grew |
 | `get_history(type)` | How do jobs like this usually go? | share shipped late, average days vs promise, average cost vs quote |
 
 Five rules shaped them:
@@ -174,26 +174,36 @@ python -m jobwatch signal        # ~2 minutes the first time, then cached
 | Fact from the tools | Predicts | Precision | Recall | Lift |
 |---|---|---|---|---|
 | A critical part is late or overdue *(the baseline's parts rule)* | late | 22% | 74% | **1.0** |
-| The last part lands after the latest safe date | late | 36% | 9% | 1.7 |
+| The last part lands after the latest safe date | late | 43% | 20% | 2.0 |
 | Current slip is bigger than the buffer | late | 33% | 37% | 1.5 |
 | ≥40% of similar past jobs shipped late | late | 36% | 26% | 1.7 |
 | Forecast EAC > 5% over quote | over budget | 26% | 52% | 2.1 |
 | Build hours pace > 1.2 | over budget | 31% | 15% | 2.5 |
+| Material committed on POs > 8% above typical | over budget | 23% | 48% | 1.8 |
 
 Full table: [`jobwatch/results/signal.md`](../jobwatch/results/signal.md).
 
 What it taught us, in order:
 
-* **The baseline's parts rule is pure noise** (lift 1.0). That's where 8.1's false alarms came from. Of 132 mid/late jobs with a late critical part, the last part still landed in time on 128, and those jobs were late at the normal rate.
-* **The first version of `get_parts` was wrong.** It judged parts against the planned "parts complete" date and scored no better than chance. In this shop, the build carries on with what it has; a part only delays the job if it lands later than about 8 days before internal runoff. Fixing the tool, not the prompt, fixed it. *When an agent is wrong, check the tools first.*
+* **The baseline's parts rule is pure noise** (lift 1.0). That's where 8.1's false alarms came from. Of 132 mid/late jobs with a late critical part, the last part still landed in time on 118, and those jobs were late at the normal rate (20%).
+* **`get_parts` was wrong twice before it was right.** Version 1 judged parts against the planned "parts complete" date and scored no better than chance: in this shop the build carries on with what it has, and a part only delays the job if it lands later than about 8 days before internal runoff. Version 2 measured against the *actual* runoff date, which is circular: late parts push the runoff back, so the "safe date" moved with the parts and no part could ever look late. Running the tool by hand on J-26026 caught it: six late critical parts, all "in time", yet the answer key says the job shipped 8 days late *because of parts*. Version 3 measures against the runoff the build would have reached without waiting (build start + planned build span) and, once runoff has happened, checks whether it came right after the last part. Fixing the tool, not the prompt, fixed it. *When an agent is wrong, check the tools first, and read a few tool answers yourself.*
+* **Committed cost is the early warning.** The PM's forecast barely moves in the first months. But the long-lead parts (robots, vision, PLCs, servos) are ordered within days of kickoff, and what they cost predicts the final material cost almost perfectly within a machine type (correlation 0.94–0.98 on shipped jobs). J-26042, a month after kickoff, has committed 58% of its quoted material against a Robotic Cell norm of 50%: 16% above typical, and it really ends 16% over on material. Project-controls teams call this tracking *commitments*.
 * **Hours pace says little during design.** When engineering overruns, the team doesn't book more hours per week; the release date moves instead. That's true at most companies, and a real reason early warnings are hard.
-* **No single fact is decisive** (the best lift is about 2.5). But simply combining them (any schedule fact *or* any cost fact) gives F1 **0.47** overall and **0.55** after design release, against the baseline's 0.44 and 0.47, with mid/late precision up from 31% to 42%. The raw material to beat the baseline is there. Weighing it job by job, and explaining it, is the agent's work in 8.3.
+* **No single fact is decisive** (the best lift is about 2.5). But simply combining them (any schedule, parts or cost fact) gives:
+
+  | | All jobs | After design release | Before design release |
+  |---|---|---|---|
+  | Baseline (8.1) | F1 0.44 | F1 0.47 (precision 31%) | F1 0.28 (recall 18%) |
+  | Tool facts, combined | **F1 0.52** | **F1 0.57** (precision 41%) | **F1 0.38** (recall 45%) |
+
+  The raw material to beat the baseline is there. Weighing it job by job, and explaining it, is the agent's work in 8.3.
 
 Two honest caveats. Some lateness can't be predicted from today's data: after
 runoff, FAT and shipping add up to ±10 days of shop-floor noise. And a few
 constants (the 8 days before runoff, the share of hours inside each phase) were
-read off the simulation, the way you'd ask a PM. In 8.4 we'll grade on **new
-dates** that nobody tuned anything on.
+read off the simulation, the way you'd ask a PM, and the thresholds above (5 days,
+8%, 40%) were picked while looking at these same 10 dates. In 8.4 we'll grade on
+**new dates** that nobody tuned anything on.
 
 ### Maintaining tools
 
@@ -215,3 +225,5 @@ dates** that nobody tuned anything on.
 * **Lift**: precision divided by the base rate. Below about 1.5, a signal barely helps.
 * **Critical path**: the chain of work that sets the finish date. A delay off the critical path costs nothing.
 * **Held-out data**: examples you didn't look at while tuning. The only fair final exam.
+* **Circular evidence**: judging a cause against something the cause itself changed (late parts vs the runoff date they delayed). It always says "no problem".
+* **Commitments**: cost locked in by purchase orders already placed. They show an overrun months before invoices or forecasts do.

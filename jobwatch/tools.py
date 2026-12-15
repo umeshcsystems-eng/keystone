@@ -60,9 +60,11 @@ SPECS = [
                     "hours are running ahead of plan.",
      "input_schema": {"type": "object", "properties": {"job_number": {"type": "string"}}, "required": ["job_number"]}},
     {"name": "get_forecast",
-     "description": "One job's monthly estimate-at-completion history against the quoted cost, the latest trend, "
-                    "and how much the same PM's past forecasts grew between their first and last month "
-                    "(a sign of early optimism).",
+     "description": "One job's cost outlook: monthly estimate-at-completion history against the quoted cost and "
+                    "its latest trend; material already committed on purchase orders compared with what past "
+                    "jobs of the same type had committed at the same point (an early sign of a material "
+                    "overrun, often before the forecast moves); and how much the same PM's past forecasts grew "
+                    "between their first and last month (a sign of early optimism).",
      "input_schema": {"type": "object", "properties": {"job_number": {"type": "string"}}, "required": ["job_number"]}},
     {"name": "get_history",
      "description": "How past jobs of one machine type turned out: share shipped more than 5 days late, average "
@@ -194,8 +196,17 @@ def get_schedule(conn, as_of: date, job_number: str) -> dict:
 
 def get_parts(conn, as_of: date, job_number: str) -> dict:
     j = _job(conn, job_number)
-    sched = schedule_facts(j, as_of)
-    runoff = j["runoff_actual"] or (j["runoff_planned"] + timedelta(days=max(0, sched["current_slip_days"])))
+    # The runoff the build would reach without waiting for parts: build start (actual, or planned moved by
+    # the design slip) plus the planned build span. Never the actual runoff: late parts push that date back,
+    # so measuring parts against it would excuse every late part (the bug fixed in 8.2.1).
+    if j["design_release_actual"]:
+        upstream = (j["design_release_actual"] - j["design_release_planned"]).days
+    elif j["design_release_planned"] < as_of:
+        upstream = (as_of - j["design_release_planned"]).days
+    else:
+        upstream = (j["kickoff_actual"] - j["kickoff_planned"]).days if j["kickoff_actual"] else 0
+    build_start = j["build_start_actual"] or (j["build_start_planned"] + timedelta(days=max(0, upstream)))
+    runoff = build_start + (j["runoff_planned"] - j["build_start_planned"])
     needed_by = runoff - timedelta(days=RUNOFF_AFTER_LAST_PART)
     lines = _rows(conn, """
         WITH vendor AS (
@@ -231,16 +242,23 @@ def get_parts(conn, as_of: date, job_number: str) -> dict:
                     "vendor_on_time_pct": round(float(r["on_time"]) * 100) if r["on_time"] is not None else None,
                     "vendor_avg_days_late": round(float(r["avg_days_late"]), 1) if r["avg_days_late"] is not None else None})
     out.sort(key=lambda x: (not x["after_latest_safe_date"], not x["critical"]))
+    waited = None
+    if j["runoff_actual"] and latest:
+        gap = (j["runoff_actual"] - latest).days
+        waited = {"runoff_actual": _plain(j["runoff_actual"]), "days_from_last_part_to_runoff": gap,
+                  "build_waited_for_parts": gap <= RUNOFF_AFTER_LAST_PART + 3}
     return {"job_number": j["job_number"], "po_lines": len(lines), "open_lines": open_lines,
             "critical_lines": sum(bool(r["is_critical_part"]) for r in lines),
-            "runoff_date_used": runoff.isoformat(), "latest_safe_arrival": needed_by.isoformat(),
+            "runoff_without_parts_delay": runoff.isoformat(), "latest_safe_arrival": needed_by.isoformat(),
             "last_part_arrives_or_expected": _plain(latest),
             "days_last_part_is_past_safe_date": max(0, (latest - needed_by).days) if latest else 0,
+            **({"after_runoff": waited} if waited else {}),
             "lines_to_note": out[:12],
-            "note": f"latest_safe_arrival = internal runoff (planned, moved by the current slip) minus "
-                    f"{RUNOFF_AFTER_LAST_PART} days the build needs after the last part. Expected arrival of an "
-                    "open line = promised date + that vendor's average lateness. If no PO lines exist yet, the "
-                    "job hasn't been bought; that is normal before design release."}
+            "note": f"runoff_without_parts_delay = build start (actual, or planned moved by the design slip) + the "
+                    f"planned build span. latest_safe_arrival = that minus the {RUNOFF_AFTER_LAST_PART} days the "
+                    "build needs after its last part. Expected arrival of an open line = promised date + that "
+                    "vendor's average lateness. Once runoff has happened, after_runoff shows whether the build "
+                    "finished right after the last part arrived, i.e. it was waiting for parts."}
 
 
 def _elapsed(start: date | None, end: date | None, as_of: date) -> float | None:
@@ -296,8 +314,10 @@ def get_forecast(conn, as_of: date, job_number: str) -> dict:
         JOIN semantic.jw_schedule s ON s.job_number = f.job_number
         WHERE f.a = 1 AND s.actual_ship_date IS NOT NULL AND s.actual_ship_date <= %(d)s""",
         {"pm": j["pm_name"], "d": as_of})[0]
+    material = material_commitments(conn, as_of, j)
     if not hist:
-        return {"job_number": j["job_number"], "forecasts": 0, "note": "No month-end forecast entered yet."}
+        return {"job_number": j["job_number"], "forecasts": 0, "material_commitments": material,
+                "note": "No month-end forecast entered yet."}
     last = hist[-1]
     trend = (float(last["eac_vs_quote"]) - float(hist[-2]["eac_vs_quote"])) if len(hist) > 1 else None
     return {"job_number": j["job_number"], "forecasts": len(hist),
@@ -307,8 +327,33 @@ def get_forecast(conn, as_of: date, job_number: str) -> dict:
             "percent_complete": _plain(last["percent_complete"]),
             "history": [{"month_end": _plain(h["period_end"]), "pct_complete": _plain(h["percent_complete"]),
                          "eac_vs_quote_pct": round(100 * float(h["eac_vs_quote"]), 1)} for h in hist[-6:]],
+            "material_commitments": material,
             "same_pm_past_jobs": int(pm["jobs"] or 0),
             "same_pm_avg_eac_growth_first_to_last_pct": round(100 * float(pm["growth"]), 1) if pm["growth"] is not None else None}
+
+
+def material_commitments(conn, as_of: date, j: dict) -> dict:
+    """Purchase orders placed so far vs the quoted material, compared with past jobs of the same type at the
+    same number of days after kickoff. Commitments lead the forecast: they show up the day the PO is placed."""
+    if not j["kickoff_actual"] or not j["est_material_cost"]:
+        return {"note": "not kicked off yet"}
+    age = (as_of - j["kickoff_actual"]).days
+    r = _rows(conn, """
+        WITH mine AS (SELECT coalesce(sum(line_value), 0) AS v FROM semantic.jw_po_lines
+                      WHERE job_number = %(j)s AND order_date <= %(d)s),
+             past AS (SELECT s.job_number, sum(l.line_value) / s.est_material_cost AS ratio
+                      FROM semantic.jw_schedule s JOIN semantic.jw_po_lines l USING (job_number)
+                      WHERE s.machine_type = %(t)s AND s.actual_ship_date <= %(d)s
+                        AND l.order_date <= s.kickoff_actual + %(age)s
+                      GROUP BY s.job_number, s.est_material_cost)
+        SELECT (SELECT v FROM mine) AS committed, avg(ratio) AS typical, count(*) AS n FROM past""",
+        {"j": j["job_number"], "d": as_of, "t": j["machine_type"], "age": age})[0]
+    mine = float(r["committed"]) / float(j["est_material_cost"])
+    out = {"days_since_kickoff": age, "committed_pct_of_quoted_material": round(100 * mine, 1)}
+    if r["n"] and r["typical"]:
+        out.update({"typical_pct_for_type_at_this_point": round(100 * float(r["typical"]), 1),
+                    "vs_typical_pct": round(100 * (mine / float(r["typical"]) - 1), 1), "past_jobs": r["n"]})
+    return out
 
 
 def get_history(conn, as_of: date, machine_type: str) -> dict:

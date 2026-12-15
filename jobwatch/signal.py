@@ -80,6 +80,7 @@ FACTS = {
     "hours: build pace > 1.2":                                 ("over", lambda c: _pace(c, "build") > 1.2),
     "forecast: latest EAC > 5% over quote":                    ("over", lambda c: (c["get_forecast"].get("latest_eac_vs_quote_pct") or 0) > 5),
     "forecast: EAC rose since last month":                     ("over", lambda c: (c["get_forecast"].get("change_since_previous_month_pts") or 0) > 0),
+    "forecast: material committed >8% above typical":          ("over", lambda c: (c["get_forecast"].get("material_commitments", {}).get("vs_typical_pct") or 0) > 8),
 }
 
 
