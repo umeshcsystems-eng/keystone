@@ -86,7 +86,7 @@ async def people(request: Request):
         rows = access.users(conn)
     out = []
     for uid, name, role, active, sees_people, models in rows:
-        if not active:
+        if not active or uid in access.SERVICE_ACCOUNTS:     # agents aren't people you can act as
             continue
         ideas = SUGGESTIONS.get(role, [])
         out.append({"id": uid, "name": name, "role": role, "models": (models or "").split(", "),

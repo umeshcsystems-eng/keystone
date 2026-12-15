@@ -9,8 +9,8 @@ This step is built in small pieces, and each piece comes with the lesson behind 
 
 | Part | What gets built | The lesson |
 |---|---|---|
-| **8.1** | Answer key, a rule-based baseline, a grader, a backtest over 10 past dates | Decide how you'll grade an agent before you build it |
-| 8.2 | Read-only investigation tools for one job | An agent is only as good as its tools |
+| 8.1 ✓ | Answer key, a rule-based baseline, a grader, a backtest over 10 past dates | Decide how you'll grade an agent before you build it |
+| **8.2** ✓ | Six read-only investigation tools, a signal check | An agent is only as good as its tools |
 | 8.3 | The agent loop: triage every job, investigate the suspicious ones, write a brief | Planning, stopping, budgets, structured output |
 | 8.4 | Backtest the agent against the baseline; an LLM judge for brief quality | Evals tell you whether a change helped |
 | 8.5 | Run it nightly: run log, traces, cost limits, failure handling | Operating an agent is most of the work |
@@ -122,6 +122,87 @@ any good. With it, the agent has a number to beat: **0.44**.
 
 ---
 
+## 8.2 · An agent is only as good as its tools
+
+The model never sees the warehouse. It sees only what the tools return. If a fact
+isn't in a tool's answer, the agent can't use it, however clever the model is. So
+this step builds the tools first, checks them without any AI, and only then (8.3)
+hands them to a model.
+
+### Six tools, one question each (`jobwatch/tools.py`)
+
+Each tool answers one question a project manager would ask:
+
+| Tool | The PM's question | Returns (already worked out) |
+|---|---|---|
+| `list_open_jobs` | Which jobs should I look at? | stage, days to the promise date, % complete, forecast vs quote |
+| `get_schedule(job)` | How far behind is it, and does that matter? | each milestone planned vs actual (or overdue), the buffer before the promise date, and **how similar past jobs really shipped** |
+| `get_parts(job)` | Will a part hold up the build? | late or open critical lines, each vendor's track record, expected arrival, and whether the last part lands after the **latest safe date** |
+| `get_hours(job)` | Are we burning hours faster than planned? | hours vs quote per phase, and pace vs a normal job |
+| `get_forecast(job)` | Is the cost forecast drifting? | monthly EAC vs quote, last month's change, and how much this PM's past forecasts grew |
+| `get_history(type)` | How do jobs like this usually go? | share shipped late, average days vs promise, average cost vs quote |
+
+Five rules shaped them:
+
+1. **One question per tool**, named the way a PM would ask it. The model picks tools by reading their names and descriptions, so the descriptions are written for it.
+2. **Return facts, not tables.** "The last part lands 0 days past the safe date" beats 35 PO rows the model must do date arithmetic on. Models make arithmetic mistakes; SQL doesn't.
+3. **Small answers.** About a page of JSON each. Every token the model reads costs money and dilutes its attention.
+4. **Read-only and guarded.** A new user, `jobwatch`, has its own role (`job_watch`: no people-level detail). Every call checks the role, runs in a READ ONLY transaction as `keystone_reader` (which can only read `semantic.*`), and is written to the audit log under a new channel, `agent`. The `jobwatch` account is a *service account*: it only works through the `agent` channel, so nobody can borrow it from the CLI, MCP or the web app, and it doesn't appear in the web app's people list.
+5. **Testable without a model.** A tool is a plain function. You can call it yourself and know exactly what the agent will see.
+
+"Today" is passed in by the code that runs the agent, never chosen by the model, so it can't look at the future.
+
+```
+python -m jobwatch tool                          # list the tools and their descriptions
+python -m jobwatch tool list_open_jobs           # call one yourself, exactly as the agent will
+python -m jobwatch tool get_parts J-26026
+python -m jobwatch tool get_parts J-26026 --as mika    # refused: sales can't use the agent's tools
+python -m semantic audit --limit 5               # every call is in the audit log, channel 'agent'
+```
+
+### The signal check (`jobwatch/signal.py`)
+
+Before giving tools to a model, check that the answer is in there. The signal check
+replays the 10 backtest dates, calls every tool on every open job (218 "case
+files"), and tests each fact against the answer key. **Lift** = how much more
+often the fact is right than a blind guess (1.0 = useless).
+
+```
+python -m jobwatch signal        # ~2 minutes the first time, then cached
+```
+
+| Fact from the tools | Predicts | Precision | Recall | Lift |
+|---|---|---|---|---|
+| A critical part is late or overdue *(the baseline's parts rule)* | late | 22% | 74% | **1.0** |
+| The last part lands after the latest safe date | late | 36% | 9% | 1.7 |
+| Current slip is bigger than the buffer | late | 33% | 37% | 1.5 |
+| ≥40% of similar past jobs shipped late | late | 36% | 26% | 1.7 |
+| Forecast EAC > 5% over quote | over budget | 26% | 52% | 2.1 |
+| Build hours pace > 1.2 | over budget | 31% | 15% | 2.5 |
+
+Full table: [`jobwatch/results/signal.md`](../jobwatch/results/signal.md).
+
+What it taught us, in order:
+
+* **The baseline's parts rule is pure noise** (lift 1.0). That's where 8.1's false alarms came from. Of 132 mid/late jobs with a late critical part, the last part still landed in time on 128, and those jobs were late at the normal rate.
+* **The first version of `get_parts` was wrong.** It judged parts against the planned "parts complete" date and scored no better than chance. In this shop, the build carries on with what it has; a part only delays the job if it lands later than about 8 days before internal runoff. Fixing the tool, not the prompt, fixed it. *When an agent is wrong, check the tools first.*
+* **Hours pace says little during design.** When engineering overruns, the team doesn't book more hours per week; the release date moves instead. That's true at most companies, and a real reason early warnings are hard.
+* **No single fact is decisive** (the best lift is about 2.5). But simply combining them (any schedule fact *or* any cost fact) gives F1 **0.47** overall and **0.55** after design release, against the baseline's 0.44 and 0.47, with mid/late precision up from 31% to 42%. The raw material to beat the baseline is there. Weighing it job by job, and explaining it, is the agent's work in 8.3.
+
+Two honest caveats. Some lateness can't be predicted from today's data: after
+runoff, FAT and shipping add up to ±10 days of shop-floor noise. And a few
+constants (the 8 days before runoff, the share of hours inside each phase) were
+read off the simulation, the way you'd ask a PM. In 8.4 we'll grade on **new
+dates** that nobody tuned anything on.
+
+### Maintaining tools
+
+* A tool's output is part of the agent's prompt. Changing a field name or a threshold changes the agent's behavior, so tools get tests (`tests/test_jobwatch.py`) and CI (stage 11).
+* Errors are written for the model: *"Refused: no job 'J-9'. Use job numbers from list_open_jobs."* An agent can recover from a clear error; it can't recover from a stack trace.
+* Watch the audit log. A tool that's called on every job but never changes a verdict is cost without value; a tool that's never called has a bad description.
+
+---
+
 ## Words worth knowing from this step
 
 * **Ground truth / answer key**: the correct answers you grade against.
@@ -129,3 +210,8 @@ any good. With it, the agent has a number to beat: **0.44**.
 * **Backtest**: replaying history to evaluate a method on many past situations.
 * **Precision vs recall**: false alarms vs misses. For alerts people read, precision matters most.
 * **Base rate**: how common the thing is (here 28% of open jobs). Any detector should be compared with it.
+* **Tool spec**: a tool's name, description and input schema. It's all the model knows about the tool.
+* **Least privilege**: give the agent its own identity with only the access its tools need.
+* **Lift**: precision divided by the base rate. Below about 1.5, a signal barely helps.
+* **Critical path**: the chain of work that sets the finish date. A delay off the critical path costs nothing.
+* **Held-out data**: examples you didn't look at while tuning. The only fair final exam.

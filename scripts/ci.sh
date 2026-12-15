@@ -78,4 +78,29 @@ python scripts/mcp_smoke.py
 step "10. Web app: chat (streamed answers, refusals) and dashboards (role-locked tiles), audited as 'web'"
 python scripts/web_smoke.py
 
+step "11. Job Watch tools (Step 8.2): read-only, role-checked, audited as 'agent'"
+python -m jobwatch tool list_open_jobs > /tmp/open_jobs.json
+JOB=$(python -c "import json; print(json.load(open('/tmp/open_jobs.json'))['jobs'][0]['job_number'])")
+for t in get_schedule get_parts get_hours get_forecast; do python -m jobwatch tool $t "$JOB" > /dev/null; done
+if python -m jobwatch tool get_parts NO-SUCH-JOB 2>/dev/null; then
+    echo "TOOL FAILURE: an unknown job was accepted"; exit 1
+fi
+if python -m jobwatch tool get_parts "$JOB" --as mika 2>/dev/null; then
+    echo "ACCESS FAILURE: a sales user could run the agent's tools"; exit 1
+fi
+if python -m semantic query labor_cost --as jobwatch 2>/dev/null; then
+    echo "ACCESS FAILURE: the agent's service account was usable from the CLI"; exit 1
+fi
+python - <<'PY'
+import psycopg, os
+with psycopg.connect(os.environ["WAREHOUSE_DSN"]) as conn:
+    rows = dict(conn.execute("""SELECT status, count(*) FROM access.audit_log
+                                WHERE channel = 'agent' GROUP BY status""").fetchall())
+    n = conn.execute("""SELECT count(*) FROM access.audit_log WHERE user_id = 'jobwatch' AND channel <> 'agent'
+                        AND status = 'ok'""").fetchone()[0]
+print(f"agent calls in the audit log: {rows}")
+assert rows.get("ok", 0) >= 5 and rows.get("refused", 0) >= 2, "AUDIT FAILURE: agent calls not logged"
+assert n == 0, "ACCESS FAILURE: the service account succeeded outside its channel"
+PY
+
 echo; echo "CI passed."

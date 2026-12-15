@@ -43,3 +43,53 @@ def test_grader_counts_and_causes():
     s = grade(det, key)
     assert (s.tp, s.fp, s.fn, s.tn, s.cause_hits) == (2, 1, 0, 1, 1)
     assert round(s.precision, 3) == 0.667 and s.recall == 1.0 and s.cause_accuracy == 0.5
+
+
+# ----------------------------------------------------------------------------- Step 8.2: tools
+from datetime import date as _date
+
+from jobwatch import tools
+
+
+def _job(**over):
+    base = dict(current_stage="build", promised_ship_date=_date(2026, 3, 20))
+    plan = {"kickoff": "2025-10-01", "design_release": "2025-12-01", "build_start": "2026-01-05",
+            "parts_complete": "2026-01-20", "runoff": "2026-02-20", "fat": "2026-03-01", "ship": "2026-03-10"}
+    for k, v in plan.items():
+        base[f"{k}_planned"] = _date.fromisoformat(v)
+        base[f"{k}_actual"] = None
+    base.update(over)
+    return base
+
+
+def test_schedule_facts_carries_the_current_slip_forward():
+    j = _job(kickoff_actual=_date(2025, 10, 1), design_release_actual=_date(2025, 12, 15))   # released 14 days late
+    f = tools.schedule_facts(j, as_of=_date(2026, 1, 1))
+    assert f["buffer_days"] == 10                       # promised 20 Mar, planned 10 Mar
+    assert f["current_slip_days"] == 14
+    assert f["projected_days_vs_promise_if_nothing_recovered"] == 4   # 10 Mar + 14 days = 24 Mar
+    assert f["slip_measured_at"] == "design_release" and not f["slip_is_still_growing"]
+    assert f["milestones"][1]["status"] == "done 14 days late"
+
+
+def test_schedule_facts_counts_an_overdue_milestone_as_slip():
+    j = _job(kickoff_actual=_date(2025, 10, 1))         # design release planned 1 Dec, still not done
+    f = tools.schedule_facts(j, as_of=_date(2025, 12, 21))
+    assert f["milestones"][1]["status"] == "overdue by 20 days"
+    assert f["current_slip_days"] == 20 and f["projected_days_vs_promise_if_nothing_recovered"] == 10
+    assert f["slip_is_still_growing"]
+
+
+def test_tools_refuse_bad_requests_before_touching_the_database():
+    import pytest
+    for name, args, msg in [("drop_table", {}, "unknown tool"),
+                            ("get_parts", {}, "missing"),
+                            ("get_parts", {"job_number": "J-1", "sql": "x"}, "unexpected")]:
+        with pytest.raises(tools.ToolRefused, match=msg):
+            tools.call(name, args, _date(2026, 1, 1))
+
+
+def test_every_tool_has_a_spec_and_an_implementation():
+    assert tools.NAMES == set(tools.IMPL)
+    for spec in tools.SPECS:
+        assert len(spec["description"]) > 80, f"{spec['name']}: the model needs a real description"

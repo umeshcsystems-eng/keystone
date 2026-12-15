@@ -5,6 +5,9 @@ Job Watch (Step 8): finds open jobs that are drifting toward a late shipment or 
     python -m jobwatch detect --with baseline       # run a detector on the warehouse as it stands
     python -m jobwatch grade --with baseline        # detect today, then grade against the key
     python -m jobwatch backtest --with baseline     # replay 10 past dates and grade every one
+    python -m jobwatch tool                         # list the agent's tools (Step 8.2)
+    python -m jobwatch tool get_parts J-26019       # call one tool yourself, exactly as the agent will
+    python -m jobwatch signal                       # do the tools' facts separate real risks from noise?
 """
 from __future__ import annotations
 
@@ -37,7 +40,52 @@ def main() -> None:
     b.add_argument("--with", dest="detector", default="baseline", choices=DETECTORS)
     b.add_argument("--dates", help="comma-separated YYYY-MM-DD (default: 10 dates, 2024-09 to 2026-11)")
     b.add_argument("--fresh", action="store_true", help="re-run dates that already have results")
+    t = sub.add_parser("tool", help="list the agent's tools, or call one")
+    t.add_argument("name", nargs="?")
+    t.add_argument("arg", nargs="?", help="the job number (or machine type for get_history)")
+    t.add_argument("--as", dest="user", default="jobwatch", help="call as another user (to see a refusal)")
+    c = sub.add_parser("casefile", help="every tool's answer for every open job (used by signal)")
+    c.add_argument("--as-of")
+    c.add_argument("--out", required=True)
+    g = sub.add_parser("signal", help="replay the backtest dates and test each tool fact against the key")
+    g.add_argument("--fresh", action="store_true")
     args = ap.parse_args()
+
+    if args.cmd == "casefile":
+        from .baseline import as_of_date
+        from .signal import case_files
+        out = case_files(date.fromisoformat(args.as_of) if args.as_of else as_of_date())
+        Path(args.out).parent.mkdir(parents=True, exist_ok=True)
+        Path(args.out).write_text(json.dumps(out, indent=1, default=str))
+        return
+
+    if args.cmd == "signal":
+        from . import signal
+        print(f"\n  Signal check: case files for {len(signal.DATES)} dates (cached after the first run)\n")
+        signal.build(signal.DATES, fresh=args.fresh)
+        text = signal.report(signal.analyse(signal.DATES))
+        signal.REPORT.write_text(text)
+        print("\n" + text + f"\n  Report: {signal.REPORT}\n")
+        return
+
+    if args.cmd == "tool":
+        from . import tools
+        if not args.name:
+            for spec in tools.SPECS:
+                need = spec["input_schema"].get("required", [])
+                print(f"\n  {spec['name']}({', '.join(need)})\n    {spec['description']}")
+            print()
+            return
+        from .baseline import as_of_date
+        spec = tools.SPEC_BY_NAME.get(args.name, {"input_schema": {}})
+        need = spec["input_schema"].get("required", [])
+        call_args = {need[0]: args.arg} if need and args.arg else {}
+        try:
+            out = tools.call(args.name, call_args, as_of_date(), user=args.user)
+        except tools.ToolRefused as exc:
+            raise SystemExit(f"  {exc}")
+        print(json.dumps(out, indent=2))
+        return
 
     if args.cmd == "key":
         from .baseline import as_of_date

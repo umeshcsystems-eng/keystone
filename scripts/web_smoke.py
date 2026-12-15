@@ -93,7 +93,8 @@ def main() -> int:
     check("not affiliated" in about["disclaimer"].lower(), "about returns the banner and disclaimer")
     people = client.get("/api/people").json()
     ids = {p["id"] for p in people}
-    check({"hana", "umesh"} <= ids and "kenji" not in ids, f"people: {len(people)} active, inactive hidden")
+    check({"hana", "umesh"} <= ids and "kenji" not in ids and "jobwatch" not in ids,
+          f"people: {len(people)} active, inactive and service accounts hidden")
     check(all(len(p["suggestions"]) == 4 for p in people), "every role has suggested questions")
 
     ev = events(client.post("/api/chat", json={"user": "hana", "message": "What did we bill each year?",

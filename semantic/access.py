@@ -31,7 +31,10 @@ from . import search as s
 from .catalog import Catalog
 
 PEOPLE_DIMENSIONS = frozenset({"employee_name"})
-CHANNELS = ("cli", "mcp", "assistant", "eval", "web")
+CHANNELS = ("cli", "mcp", "assistant", "eval", "web", "agent")
+# Service accounts belong to one program and may only be used through its channel,
+# so nobody can borrow the agent's identity from the CLI, MCP or the web app.
+SERVICE_ACCOUNTS = {"jobwatch": "agent"}
 
 
 class AccessDenied(Exception):
@@ -118,6 +121,8 @@ def _guarded(conn, user_id, channel, action, request, work):
     started = time.monotonic()
     ms = lambda: int((time.monotonic() - started) * 1000)
     try:
+        if SERVICE_ACCOUNTS.get(user_id, channel) != channel:
+            raise AccessDenied(f"'{user_id}' is a service account; it can only be used through '{SERVICE_ACCOUNTS[user_id]}'")
         p = load_principal(conn, user_id)
         result, sql, rows = work(p)
     except (AccessDenied, KeyError, ValueError) as exc:
