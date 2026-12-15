@@ -86,6 +86,10 @@ def _plain(v):
     return v
 
 
+def _pct(v) -> float | None:
+    return round(100 * float(v), 1) if v is not None else None
+
+
 def _rows(conn, sql: str, params: dict) -> list[dict]:
     cur = conn.execute(sql, params)
     cols = [c.name for c in cur.description]
@@ -314,6 +318,19 @@ def get_forecast(conn, as_of: date, job_number: str) -> dict:
         JOIN semantic.jw_schedule s ON s.job_number = f.job_number
         WHERE f.a = 1 AND s.actual_ship_date IS NOT NULL AND s.actual_ship_date <= %(d)s""",
         {"pm": j["pm_name"], "d": as_of})[0]
+    # Context for both numbers: every PM's forecasts grow, and early forecasts sit below the quote.
+    norms = _rows(conn, """
+        WITH f AS (SELECT f.job_number, f.pm_name, f.eac_cost, f.quoted_cost, f.percent_complete,
+                          row_number() OVER (PARTITION BY f.job_number ORDER BY f.period_end) AS a,
+                          row_number() OVER (PARTITION BY f.job_number ORDER BY f.period_end DESC) AS z
+                   FROM semantic.jw_forecasts f JOIN semantic.jw_schedule s USING (job_number)
+                   WHERE s.actual_ship_date IS NOT NULL AND s.actual_ship_date <= %(d)s)
+        SELECT (SELECT avg(l.eac_cost / nullif(f.eac_cost, 0) - 1) FROM f JOIN f l
+                  ON l.job_number = f.job_number AND l.z = 1 WHERE f.a = 1) AS all_growth,
+               (SELECT avg(eac_cost / nullif(quoted_cost, 0) - 1) FROM f
+                  WHERE abs(percent_complete - %(pc)s) <= 0.05) AS typical_now,
+               (SELECT avg(eac_cost / nullif(quoted_cost, 0) - 1) FROM f WHERE z = 1) AS typical_final""",
+        {"d": as_of, "pc": float(hist[-1]["percent_complete"]) if hist else 0.0})[0]
     material = material_commitments(conn, as_of, j)
     if not hist:
         return {"job_number": j["job_number"], "forecasts": 0, "material_commitments": material,
@@ -323,13 +340,18 @@ def get_forecast(conn, as_of: date, job_number: str) -> dict:
     return {"job_number": j["job_number"], "forecasts": len(hist),
             "quoted_margin_pct": _plain(last["quoted_margin_pct"]), "projected_margin_pct": _plain(last["projected_margin_pct"]),
             "latest_eac_vs_quote_pct": round(100 * float(last["eac_vs_quote"]), 1),
+            "typical_eac_vs_quote_pct_at_this_progress": _pct(norms["typical_now"]),
+            "typical_final_eac_vs_quote_pct": _pct(norms["typical_final"]),
             "change_since_previous_month_pts": round(100 * trend, 1) if trend is not None else None,
             "percent_complete": _plain(last["percent_complete"]),
             "history": [{"month_end": _plain(h["period_end"]), "pct_complete": _plain(h["percent_complete"]),
                          "eac_vs_quote_pct": round(100 * float(h["eac_vs_quote"]), 1)} for h in hist[-6:]],
             "material_commitments": material,
             "same_pm_past_jobs": int(pm["jobs"] or 0),
-            "same_pm_avg_eac_growth_first_to_last_pct": round(100 * float(pm["growth"]), 1) if pm["growth"] is not None else None}
+            "same_pm_avg_eac_growth_first_to_last_pct": _pct(pm["growth"]),
+            "all_pms_avg_eac_growth_first_to_last_pct": _pct(norms["all_growth"]),
+            "note": "Early forecasts usually sit below the quote and rise as work is done, for every PM. Judge "
+                    "the forecast against the typical value at the same progress, not against zero."}
 
 
 def material_commitments(conn, as_of: date, j: dict) -> dict:

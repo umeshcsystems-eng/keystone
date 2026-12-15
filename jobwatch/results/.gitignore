@@ -1,3 +1,5 @@
-# Backtest caches; rebuild with python -m jobwatch backtest
 runs/
 *.rows.json
+traces/
+agent-*
+facts-*

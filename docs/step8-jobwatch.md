@@ -10,8 +10,8 @@ This step is built in small pieces, and each piece comes with the lesson behind 
 | Part | What gets built | The lesson |
 |---|---|---|
 | 8.1 ✓ | Answer key, a rule-based baseline, a grader, a backtest over 10 past dates | Decide how you'll grade an agent before you build it |
-| **8.2** ✓ | Six read-only investigation tools, a signal check | An agent is only as good as its tools |
-| 8.3 | The agent loop: triage every job, investigate the suspicious ones, write a brief | Planning, stopping, budgets, structured output |
+| 8.2 ✓ | Six read-only investigation tools, a signal check | An agent is only as good as its tools |
+| **8.3** ✓ | The agent loop: one conversation per job, a checked verdict form, traces, a morning digest; and two fixes to the exam | Structured output, guardrails, stopping, testing without the model |
 | 8.4 | Backtest the agent against the baseline; an LLM judge for brief quality | Evals tell you whether a change helped |
 | 8.5 | Run it nightly: run log, traces, cost limits, failure handling | Operating an agent is most of the work |
 | 8.6 | A review queue in the web app: approve or dismiss each brief | A person stays in charge |
@@ -54,7 +54,7 @@ The generator creates the whole timeline up front, including each job's future.
 For any date, it knows how every open job really ends:
 
 * **Late**: ships more than 5 days after the date promised to the customer.
-* **Over budget**: final cost more than 10% above the quoted cost (same formula as the warehouse: hours × company rate + material).
+* **Over budget**: final cost on the books (labor cost + purchase-order spend) more than 10% above the quoted cost. *(Corrected in 8.3: the first version costed material at the plan instead of the real PO spend.)*
 * **At risk**: late, over budget, or both.
 * **Cause**: from the hidden factors. Schedule: `engineering` (design released late), `parts` (critical parts late), `build` (build took longer). Cost: `engineering` hours, `build` hours, or `material`.
 
@@ -101,6 +101,11 @@ python -m jobwatch backtest --with baseline   # 10 dates, ~1.5 minutes
 |---|---|---|---|---|
 | SQL rules (baseline) | 218 | 33% | 66% | 0.44 |
 | Flag every open job | 218 | 28% | 100% | 0.44 |
+
+> **Corrected in 8.3.** With the answer key fixed to the books, and scored with balanced
+> accuracy (flag-everything = 0.50), the baseline scores **0.50** overall: still no better
+> than flagging everything. On "late" alone it scores 0.56, on "over budget" 0.61. The
+> story below is unchanged; the numbers in this section are the original 8.1 run.
 
 Full report: [`jobwatch/results/baseline.md`](../jobwatch/results/baseline.md).
 
@@ -177,9 +182,11 @@ python -m jobwatch signal        # ~2 minutes the first time, then cached
 | The last part lands after the latest safe date | late | 43% | 20% | 2.0 |
 | Current slip is bigger than the buffer | late | 33% | 37% | 1.5 |
 | ≥40% of similar past jobs shipped late | late | 36% | 26% | 1.7 |
-| Forecast EAC > 5% over quote | over budget | 26% | 52% | 2.1 |
-| Build hours pace > 1.2 | over budget | 31% | 15% | 2.5 |
-| Material committed on POs > 8% above typical | over budget | 23% | 48% | 1.8 |
+| Forecast EAC > 5% over quote | over budget | 66% | 38% | 1.6 |
+| Build hours pace > 1.2 | over budget | 62% | 9% | 1.5 |
+| Material committed on POs > 8% above typical | over budget | 79% | 49% | 1.9 |
+
+*(Over-budget rows re-scored in 8.3 against the corrected key; the late rows didn't change.)*
 
 Full table: [`jobwatch/results/signal.md`](../jobwatch/results/signal.md).
 
@@ -191,10 +198,10 @@ What it taught us, in order:
 * **Hours pace says little during design.** When engineering overruns, the team doesn't book more hours per week; the release date moves instead. That's true at most companies, and a real reason early warnings are hard.
 * **No single fact is decisive** (the best lift is about 2.5). But simply combining them (any schedule, parts or cost fact) gives:
 
-  | | All jobs | After design release | Before design release |
-  |---|---|---|---|
-  | Baseline (8.1) | F1 0.44 | F1 0.47 (precision 31%) | F1 0.28 (recall 18%) |
-  | Tool facts, combined | **F1 0.52** | **F1 0.57** (precision 41%) | **F1 0.38** (recall 45%) |
+  | Balanced accuracy *(corrected key, see 8.3)* | All jobs | Late | Over budget | Before design release |
+  |---|---|---|---|---|
+  | Baseline (8.1) | 0.50 | 0.56 | 0.61 | 0.51 |
+  | Tool facts, combined | **0.72** | **0.61** | **0.70** | **0.66** |
 
   The raw material to beat the baseline is there. Weighing it job by job, and explaining it, is the agent's work in 8.3.
 
@@ -213,6 +220,154 @@ read off the simulation, the way you'd ask a PM, and the thresholds above (5 day
 
 ---
 
+## 8.3 · The agent loop
+
+### First, the exam had two bugs
+
+Before building the agent, a sanity check on the forecast tool turned up a number
+that didn't fit: finished jobs' last forecasts averaged **+11%** over quote, yet the
+answer key called only 12% of jobs over budget. Two bugs, both in the exam rather
+than in anything being graded:
+
+**1. The answer key disagreed with the books.** It costed material at the
+generator's *plan*. But buyers overshoot the plan (by about 10% on average, and it
+varies a lot), and the books carry what the purchase orders actually cost. On the
+115 finished jobs, the key called 17 over budget where the books show 54. The
+warehouse forecast tracks the books closely (correlation 0.91); the old key barely
+did (0.38). An agent graded against costs it can't see would look wrong for the
+wrong reason. Fixed: the key now uses labor cost plus PO spend, like the books.
+
+With the right key, **42%** of open jobs end more than 10% over their quote (52% are
+at risk in some way), and the median job runs **+7.9%** over. That's a finding in
+itself: the simulated company quotes about 8% low across the board. That's a quoting
+problem, not a project problem, and worth raising with whoever owns estimating.
+
+**2. F1 rewarded doing nothing.** With 52% of jobs truly at risk, "flag every job"
+scores F1 0.68 and beat every detector. The headline is now **balanced accuracy**:
+the average of "caught the at-risk jobs" (recall) and "left the fine jobs alone"
+(specificity). Flagging everything, or nothing, scores exactly 0.50. Late and over
+budget are also scored separately, since they're different problems.
+
+Re-scored, the 8.1 baseline is **0.50**: no better than flagging everything.
+
+*Evals have bugs too. Check the answer key against the books, and pick a metric that a do-nothing strategy can't win.*
+
+### How the agent works (`jobwatch/agent.py`)
+
+```
+code:   list the open jobs (triage is a query, not a judgment)
+          │
+          ▼  one fresh conversation per job, 4 in parallel
+model:  read the job ─► call tools ─► read results ─► ... ─► submit_verdict
+          ▲                │
+          └── results, or a clear "Refused / Not accepted: ..." to recover from
+code:   check the verdict, then write the run file, one trace per job, and the digest
+```
+
+The split between the model and code is deliberate:
+
+| The model does | Code does |
+|---|---|
+| Weighs evidence that points different ways | Lists the open jobs |
+| Decides late / over budget and names causes | Works out every fact inside the tools |
+| Writes a one-line summary and a next step for the PM | Computes at_risk = late or over budget |
+| | Checks every number in the evidence came from a tool |
+| | Limits, retries, traces, the digest |
+
+*Use the model for judgment and language. Use code for everything that can be computed or checked.*
+
+### Guardrails, and what each one prevents
+
+| Guardrail | Prevents |
+|---|---|
+| One job per conversation | A long context where job A's numbers leak into job B's verdict. One bad review can't spread. |
+| Tools take no arguments | The agent looking at the wrong job or inventing a job number: code binds every call to the job. |
+| `tool_choice: any` | Free-text endings. Every turn is a tool call, and the only way to finish is `submit_verdict`. |
+| The verdict is a form | Unparseable answers. Late, over budget, causes (from a fixed list), confidence, summary, evidence, next step. |
+| Validation with feedback | Bad verdicts. Causes must match the risk; evidence must cite tools that were called; **every number and date in the evidence must appear in that tool's result**. A failing verdict goes back once as "Not accepted: …" so the model can fix it. |
+| Turn, tool-call and token limits | Runaway loops and bills: 6 turns and 10 tool calls per job (the last turn must submit), and a token budget per run (`JOBWATCH_TOKEN_BUDGET`). |
+| Read-only tools | Real damage. The worst a confused or manipulated agent can do is write a wrong verdict, which a person reviews (8.6). |
+
+The grounding check is the one to remember. Models write fluent, specific,
+*invented* numbers. If the agent writes "forecast is 23.4% over the quote" and
+get_forecast never said 23.4, the verdict comes back:
+*Not accepted: evidence from get_forecast quotes 23.4, which get_forecast did not return (quote its numbers exactly).*
+
+### Two models, one loop
+
+The loop doesn't care what's behind `model.create(...)`:
+
+* **`ClaudeModel`** calls the Anthropic API. It caches the system prompt and the conversation so far, so each new turn re-reads the earlier part at a much lower price.
+* **`FactsModel`** is a scripted stand-in: in turn one it asks for three tools at once, and in turn two it submits a verdict from fixed rules over the same results (the 8.2 facts). No API key, no cost, deterministic.
+
+That stand-in pays for itself three times. It's the **test harness**: the loop is
+tested with no database and no API (`tests/test_jobwatch_agent.py`: an invented
+number sent back and fixed, a verdict submitted too early, an unknown tool, a
+model that never submits, a crash, and the real SDK talking to a fake server). It's
+**CI stage 12**. And it's the **opponent**: if Claude can't beat a page of rules,
+the rules are the product.
+
+| Backtest, 218 job snapshots | Balanced | Late | Over budget | Before design release | Cause hit |
+|---|---|---|---|---|---|
+| Flag every job | 0.50 | 0.50 | 0.50 | 0.50 | |
+| SQL rules (8.1 baseline) | 0.50 | 0.56 | 0.61 | 0.51 | 60% |
+| **Fixed rules over the agent's tools** (`facts`) | **0.72** | **0.61** | **0.70** | **0.66** | 71% |
+| Claude agent | *your run, then 8.4* | | | | |
+
+Full report: [`jobwatch/results/facts.md`](../jobwatch/results/facts.md). The rules'
+thresholds were picked while looking at these same 10 dates, so 0.72 is flattering.
+8.4 grades everything on dates nobody tuned on.
+
+### Run it
+
+```
+python -m jobwatch run --model facts                     # the loop with the scripted rules: free
+python -m jobwatch run --jobs J-26042,J-26026            # Claude on two jobs first: check time and tokens
+python -m jobwatch run                                   # Claude on every open job
+python -m jobwatch trace J-26042                         # how it reached the verdict, turn by turn
+python -m jobwatch grade --from jobwatch/results/agent-<date>.json    # grade the run, free
+```
+
+The run uses the same `ANTHROPIC_API_KEY` as the Step 6 assistant, and the model in
+`JOBWATCH_MODEL` (default: the assistant's model). It prints exact token counts. As
+a guide: about 8,000 input tokens per job, so roughly 180,000 for 22 jobs, plus about
+15,000 output tokens. Each run writes `agent-<date>.json` (verdicts), `agent-<date>.md`
+(the morning digest) and one trace per job under `jobwatch/results/traces/`.
+
+### Reading a trace
+
+A trace is the agent's working, step by step. It's the first thing to open
+when a verdict looks wrong:
+
+```
+J-26026 · facts · as of 2026-12-03 · 2 turns, 3 tool calls, 0 in / 0 out tokens, 0.13 s
+
+turn 1  [0 ms]
+   → get_schedule()  1,274 chars
+   → get_parts()  2,870 chars
+   → get_forecast()  1,187 chars
+turn 2  [0 ms]
+   ✓ submit_verdict  accepted
+
+verdict: LATE + OVER BUDGET (parts, material) · confidence medium
+   • get_parts: last part lands 6 days after the latest safe date 2026-11-01
+   • get_schedule: slip 10 days at fat vs a 10-day buffer
+   • get_forecast: material committed 10.3% vs typical for the type
+```
+
+Things to look for: tools it skipped that would have changed the answer, a
+"Not accepted" it had to fix, evidence that's true but beside the point, and a
+summary that says more than the evidence does.
+
+### Maintaining an agent: first habits
+
+* **Version the prompt.** Every run file records `system_prompt_sha`. When results change, you can tell whether the prompt changed.
+* **Change one thing, then re-run the backtest.** Prompt wording, tool output and thresholds all change verdicts, often in ways you didn't expect.
+* **Know where the prompt's knowledge came from.** Rule 3 of the system prompt ("what has mattered at this company") came from the 8.2 signal check on the same 10 dates. That's like briefing a new analyst, and it's also a reason those dates will flatter the agent.
+* **Treat tool results as data.** Text inside a vendor name or a note could try to give the agent instructions. The prompt says it isn't one; the real protection is that the agent can't change anything.
+
+---
+
 ## Words worth knowing from this step
 
 * **Ground truth / answer key**: the correct answers you grade against.
@@ -227,3 +382,12 @@ read off the simulation, the way you'd ask a PM, and the thresholds above (5 day
 * **Held-out data**: examples you didn't look at while tuning. The only fair final exam.
 * **Circular evidence**: judging a cause against something the cause itself changed (late parts vs the runoff date they delayed). It always says "no problem".
 * **Commitments**: cost locked in by purchase orders already placed. They show an overrun months before invoices or forecasts do.
+* **Balanced accuracy**: the average of recall and specificity. Flag-everything and flag-nothing both score 0.50.
+* **Structured output**: making the model answer by filling in a form (a tool with a schema) instead of free text.
+* **`tool_choice`**: tells the model whether it may answer in text, must call some tool (`any`), or must call one specific tool.
+* **Parallel tool calls**: several tool calls in one turn; all their results go back together.
+* **Grounding check**: verifying that what the model states (here, every number and date) appears in what the tools returned.
+* **Guardrail**: a check in code around the model, so a bad output is caught instead of trusted.
+* **Trace**: the record of an agent's turns, tool calls and results. The agent's working.
+* **Prompt caching**: the API stores the start of a prompt so that repeating it costs much less.
+* **Stand-in model**: a fake or scripted model behind the same interface, for testing the loop without the real one.

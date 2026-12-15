@@ -8,6 +8,11 @@ Job Watch (Step 8): finds open jobs that are drifting toward a late shipment or 
     python -m jobwatch tool                         # list the agent's tools (Step 8.2)
     python -m jobwatch tool get_parts J-26019       # call one tool yourself, exactly as the agent will
     python -m jobwatch signal                       # do the tools' facts separate real risks from noise?
+    python -m jobwatch run --model facts            # the agent loop with scripted rules: no API, no cost (8.3)
+    python -m jobwatch run                          # the agent with Claude (needs ANTHROPIC_API_KEY)
+    python -m jobwatch run --jobs J-26042,J-26026   # just these jobs
+    python -m jobwatch trace J-26042                # how the agent reached its verdict, turn by turn
+    python -m jobwatch grade --from jobwatch/results/agent-2026-12-11.json   # grade a saved run again, free
 """
 from __future__ import annotations
 
@@ -16,13 +21,16 @@ import json
 from datetime import date
 from pathlib import Path
 
-DETECTORS = ("baseline",)
+DETECTORS = ("baseline", "facts", "agent")
 
 
-def detect(name: str, as_of: date | None = None) -> dict:
+def detect(name: str, as_of: date | None = None, model: str | None = None) -> dict:
     if name == "baseline":
         from .baseline import detect as run
         return run(as_of)
+    if name in ("facts", "agent"):
+        from . import agent
+        return agent.run(as_of, "facts" if name == "facts" else (model or agent.MODEL))
     raise SystemExit(f"unknown detector '{name}'. Choose from: {', '.join(DETECTORS)}")
 
 
@@ -35,7 +43,19 @@ def main() -> None:
     for name in ("detect", "grade"):
         p = sub.add_parser(name)
         p.add_argument("--with", dest="detector", default="baseline", choices=DETECTORS)
+        p.add_argument("--model", help="Claude model for --with agent")
         p.add_argument("--out")
+        if name == "grade":
+            p.add_argument("--from", dest="from_file", help="grade a saved run file instead of running again")
+    r = sub.add_parser("run", help="run the agent on today's open jobs and write the morning digest")
+    r.add_argument("--model", help="a Claude model name, or 'facts' for the scripted rules (default: "
+                                   "$JOBWATCH_MODEL or the assistant's model)")
+    r.add_argument("--jobs", help="comma-separated job numbers (default: every open job)")
+    r.add_argument("--workers", type=int, default=4, help="jobs reviewed in parallel")
+    tr = sub.add_parser("trace", help="show how a verdict was reached")
+    tr.add_argument("job")
+    tr.add_argument("--detector", default=None, help="agent or facts (default: the most recent)")
+    tr.add_argument("--as-of")
     b = sub.add_parser("backtest")
     b.add_argument("--with", dest="detector", default="baseline", choices=DETECTORS)
     b.add_argument("--dates", help="comma-separated YYYY-MM-DD (default: 10 dates, 2024-09 to 2026-11)")
@@ -50,6 +70,31 @@ def main() -> None:
     g = sub.add_parser("signal", help="replay the backtest dates and test each tool fact against the key")
     g.add_argument("--fresh", action="store_true")
     args = ap.parse_args()
+
+    if args.cmd == "run":
+        from . import agent
+        model = args.model or agent.MODEL
+        only = [j.strip() for j in args.jobs.split(",")] if args.jobs else None
+        print(f"\n  Job Watch: reviewing open jobs with {model} ...")
+        out = agent.run(None, model, only=only, workers=args.workers)
+        name = f"{out['detector']}-{out['as_of']}"
+        (agent.RESULTS / f"{name}.json").write_text(json.dumps(out, indent=1, default=str))
+        text = agent.digest(out)
+        (agent.RESULTS / f"{name}.md").write_text(text + "\n")
+        print("\n" + text)
+        print(f"  Saved: jobwatch/results/{name}.json and .md · traces: jobwatch/results/traces/{out['detector']}/{out['as_of']}/")
+        print(f"  Grade it (free): python -m jobwatch grade --from jobwatch/results/{name}.json\n")
+        return
+
+    if args.cmd == "trace":
+        from . import agent
+        base = agent.RESULTS / "traces"
+        cands = sorted(base.glob(f"{args.detector or '*'}/{args.as_of or '*'}/{args.job}.json"),
+                       key=lambda p: p.stat().st_mtime)
+        if not cands:
+            raise SystemExit(f"  No trace for {args.job}. Run: python -m jobwatch run --jobs {args.job}")
+        print("\n" + agent.show_trace(cands[-1]) + "\n")
+        return
 
     if args.cmd == "casefile":
         from .baseline import as_of_date
@@ -100,7 +145,11 @@ def main() -> None:
         return
 
     if args.cmd in ("detect", "grade"):
-        det = detect(args.detector)
+        if getattr(args, "from_file", None):
+            det = json.loads(Path(args.from_file).read_text())
+            args.detector = det.get("detector", args.detector)
+        else:
+            det = detect(args.detector, model=args.model)
         if args.out:
             Path(args.out).parent.mkdir(parents=True, exist_ok=True)
             Path(args.out).write_text(json.dumps(det, indent=1, default=str))
@@ -110,11 +159,16 @@ def main() -> None:
             for j in flagged:
                 print(f"    {j}  {', '.join(det['jobs'][j]['causes']):22} {'; '.join(det['jobs'][j]['evidence'])}")
             return
-        from .grade import grade
+        from .grade import grade, grade_kind
         from .key import answer_key
         key = answer_key(date.fromisoformat(det["as_of"]))
         s = grade(det, key)
-        print(f"\n  {args.detector} on {det['as_of']}\n  {s.line()}\n")
+        print(f"\n  {args.detector} on {det['as_of']}\n  ALL   {s.line()}")
+        for kind in ("late", "over"):
+            k = grade_kind(det, key, kind)
+            if k:
+                print(f"  {kind.upper():5} {k.line()}")
+        print()
         for r in s.rows:
             mark = ("✓" if r["flagged"] == r["truth"] else "✗")
             print(f"  {mark} {r['job']:8} {r['stage']:15} really {'AT RISK' if r['truth'] else 'fine   '} "
@@ -128,8 +182,11 @@ def main() -> None:
     print(f"\n  ALL       {res['total'].line()}")
     print(f"  MID/LATE  {res['by_phase']['mid_late'].line()}")
     print(f"  EARLY     {res['by_phase']['early'].line()}")
+    for kind, label in (("late", "LATE"), ("over", "OVER")):
+        if res["by_kind"].get(kind):
+            print(f"  {label:9} {res['by_kind'][kind].line()}")
     pos = sum(r["truth"] for r in res["total"].rows); base = pos / max(1, res["total"].n)
-    print(f"  (flagging every open job would score precision {base:.0%}, recall 100%, F1 {2 * base / (1 + base):.2f})")
+    print(f"  (flagging every open job: balanced 0.50, precision {base:.0%}, recall 100%, F1 {2 * base / (1 + base):.2f})")
     print(f"\n  Report: {write_report(res)}\n")
 
 

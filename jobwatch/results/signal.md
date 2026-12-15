@@ -1,6 +1,6 @@
 # Job Watch: signal check of the agent's tools
 
-218 open-job snapshots on 10 dates. Really late: 46 (21%); really over budget: 27 (12%); either: 62 (28%).
+218 open-job snapshots on 10 dates. Really late: 46 (21%); really over budget: 91 (42%); either: 113 (52%).
 
 Each fact is tested against what it should predict. Precision: when it fires, how often is that really so? Recall: how many of those jobs does it catch? Lift: precision divided by the base rate (1.0 means the fact is no better than a guess).
 
@@ -11,11 +11,11 @@ Each fact is tested against what it should predict. Precision: when it fires, ho
 | schedule: >=40% of similar past jobs shipped late | late | 33 | 36% | 26% | 1.7 | 41% | 39% |
 | parts: any critical line late or overdue | late | 154 | 22% | 74% | 1.0 | 23% | 100% |
 | parts: last part lands after the latest safe date | late | 21 | 43% | 20% | 2.0 | 50% | 23% |
-| hours: engineering pace > 1.2 | over | 10 | 20% | 7% | 1.6 | 33% | 13% |
-| hours: build pace > 1.2 | over | 13 | 31% | 15% | 2.5 | 31% | 27% |
-| forecast: latest EAC > 5% over quote | over | 53 | 26% | 52% | 2.1 | 25% | 87% |
-| forecast: EAC rose since last month | over | 101 | 14% | 52% | 1.1 | 13% | 87% |
-| forecast: material committed >8% above typical | over | 57 | 23% | 48% | 1.8 | 22% | 53% |
+| hours: engineering pace > 1.2 | over | 10 | 50% | 5% | 1.2 | 33% | 4% |
+| hours: build pace > 1.2 | over | 13 | 62% | 9% | 1.5 | 62% | 15% |
+| forecast: latest EAC > 5% over quote | over | 53 | 66% | 38% | 1.6 | 65% | 62% |
+| forecast: EAC rose since last month | over | 101 | 43% | 47% | 1.0 | 42% | 76% |
+| forecast: material committed >8% above typical | over | 57 | 79% | 49% | 1.9 | 84% | 56% |
 
 ## The 8.1 false alarms: a late critical part
 

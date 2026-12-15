@@ -7,7 +7,8 @@ The generator builds the whole timeline up front, including every job's future,
 so for any "as of" date we know how each open job really ends:
 
     late          ships more than LATE_AFTER_DAYS after the date promised to the customer
-    over budget   final cost more than OVER_BUDGET above the quoted cost
+    over budget   final cost on the books (labor cost + purchase-order spend)
+                  more than OVER_BUDGET above the quoted cost
     at risk       late or over budget (or both)
 
 and *why*, from the hidden factors the generator used:
@@ -15,6 +16,11 @@ and *why*, from the hidden factors the generator used:
     schedule cause   engineering (design released late) | parts (critical parts
                      arrived late) | build (the build took longer than planned)
     cost cause       engineering hours | build hours | material
+
+Fixed in 8.3: the first key costed material at the generator's plan, not at what
+the purchase orders actually cost. Buyers overshoot the plan (about +10% on
+average), the books carry the real spend, and the agent's tools read the books.
+A key that disagrees with the books grades the agent on costs it can't see.
 
 None of this is in the warehouse on the as-of date. It is the exam's answer
 sheet: the detector (rule or agent) only ever sees the warehouse.
@@ -70,7 +76,24 @@ def _stage(job, as_of: date) -> str:
     return reached[-1] if reached else "not started"
 
 
-def truth_for(job, as_of: date, rate: float) -> Truth:
+@lru_cache(maxsize=2)
+def books(seed: int = C.SEED) -> dict[int, dict]:
+    """Each job's final cost as the books will show it: labor at each person's cost, and PO spend."""
+    w = world(seed)
+    cost = {e["employee_id"]: e["hourly_cost"] for e in w.employees}
+    po_job = {p["po_id"]: p["job_id"] for p in w.purchase_orders}
+    out: dict[int, dict] = {}
+    for t in w.time_entries:
+        if t["job_id"] is not None:
+            out.setdefault(t["job_id"], {"labor": 0.0, "material": 0.0})["labor"] += t["hours"] * cost[t["employee_id"]]
+    for line in w.po_lines:
+        jid = po_job[line["po_id"]]
+        if jid is not None:
+            out.setdefault(jid, {"labor": 0.0, "material": 0.0})["material"] += line["qty"] * line["unit_cost"]
+    return out
+
+
+def truth_for(job, as_of: date, rate: float, spent: dict | None = None) -> Truth:
     a, p, est, act = job.actual_ms, job.planned, job.est, job.actual
     # --- schedule ---------------------------------------------------------
     ship_slip = (a["ship"] - job.promised_ship).days
@@ -80,15 +103,16 @@ def truth_for(job, as_of: date, rate: float) -> Truth:
     build_slip = max(0, ((a["internal_runoff"] - a["build_start"]) - (p["internal_runoff"] - p["build_start"])).days)
     days = {"engineering": design_slip, "parts": parts_slip, "build": build_slip}
     schedule_cause = max(days, key=days.get) if late and max(days.values()) > 0 else None
-    # --- cost (same shape as the warehouse: hours x company rate + material) ---
+    # --- cost, as the books will show it (the warehouse's quoted cost: hours x company rate + material) ---
     eng_act, eng_est = act["ENG-MECH"] + act["ENG-CTRL"], est["eng_hours"]
     bld_act, bld_est = act["BUILD-MECH"] + act["BUILD-ELEC"], est["build_hours"]
     quoted = (est["eng_hours"] + est["build_hours"] + est["pm_hours"]) * rate + est["material_cost"]
-    final = (eng_act + bld_act + act["PM"]) * rate + act["material_cost"]
+    spent = spent or {"labor": (eng_act + bld_act + act["PM"]) * rate, "material": act["material_cost"]}
+    final = spent["labor"] + spent["material"]
     overrun = (final - quoted) / quoted
     over = overrun > OVER_BUDGET
     dollars = {"engineering": (eng_act - eng_est) * rate, "build": (bld_act - bld_est) * rate,
-               "material": act["material_cost"] - est["material_cost"]}
+               "material": spent["material"] - est["material_cost"]}
     cost_cause = max(dollars, key=dollars.get) if over else None
     stage = _stage(job, as_of)
     released = a["design_release"] <= as_of
@@ -99,8 +123,8 @@ def truth_for(job, as_of: date, rate: float) -> Truth:
 def answer_key(as_of: date, seed: int = C.SEED) -> dict[str, Truth]:
     """Every job open on the as-of date (PO received, not yet shipped), with how it really ends."""
     w = world(seed)
-    rate = company_rate(w)
-    return {j.job_number: truth_for(j, as_of, rate) for j in w.jobs
+    rate, spent = company_rate(w), books(seed)
+    return {j.job_number: truth_for(j, as_of, rate, spent.get(j.job_id)) for j in w.jobs
             if j.po_date <= as_of < j.actual_ms["ship"]}
 
 

@@ -24,7 +24,7 @@ from psycopg.conninfo import conninfo_to_dict, make_conninfo
 
 from loaders import db
 
-from .grade import Score, grade
+from .grade import Score, grade, grade_kind
 from .key import answer_key
 
 ROOT = Path(__file__).resolve().parent
@@ -64,6 +64,7 @@ def run(detector: str, dates: list[str], fresh: bool = False, extra: list[str] |
            "WAREHOUSE_DSN": _dsn(db.WAREHOUSE_DSN, "keystone_bt_warehouse"),
            "LANDING_DIR": str(tmp / "landing")}
     total, by_phase, per_date = Score(), {"early": Score(), "mid_late": Score()}, {}
+    by_kind: dict[str, Score | None] = {"late": Score(), "over": Score()}
     for d in dates:
         path = out_dir / f"{d}.json"
         t0 = time.time()
@@ -77,8 +78,11 @@ def run(detector: str, dates: list[str], fresh: bool = False, extra: list[str] |
         total = total.add(s)
         for ph in by_phase:
             by_phase[ph] = by_phase[ph].add(grade(det, key, phase=ph))
+        for kind in by_kind:
+            k = grade_kind(det, key, kind)
+            by_kind[kind] = by_kind[kind].add(k) if (k and by_kind[kind] is not None) else None
         print(f"  {d}  {s.line()}  [{time.time() - t0:4.0f}s]")
-    return {"detector": detector, "total": total, "by_phase": by_phase, "per_date": per_date}
+    return {"detector": detector, "total": total, "by_phase": by_phase, "per_date": per_date, "by_kind": by_kind}
 
 
 def write_report(res: dict) -> Path:
@@ -86,18 +90,25 @@ def write_report(res: dict) -> Path:
     lines = [f"# Job Watch backtest: `{det}`", "",
              f"{len(res['per_date'])} as-of dates, {total.n} open-job snapshots, graded against the answer key "
              "(`python -m jobwatch backtest --with " + det + "`).", "",
-             "| Slice | Jobs | Precision | Recall | F1 | Cause hit |", "|---|---|---|---|---|---|"]
+             "Headline: **balanced accuracy** (average of catching at-risk jobs and leaving fine jobs alone; "
+             "flagging everything or nothing scores 0.50).", "",
+             "| Slice | Jobs | Balanced | Precision | Recall | F1 | Cause hit |", "|---|---|---|---|---|---|---|"]
     for name, s in [("All", total), ("Design released (mid/late)", res["by_phase"]["mid_late"]),
                     ("Design not released (early)", res["by_phase"]["early"])]:
-        lines.append(f"| {name} | {s.n} | {s.precision:.0%} | {s.recall:.0%} | {s.f1:.2f} | {s.cause_accuracy:.0%} |")
+        lines.append(f"| {name} | {s.n} | **{s.balanced:.2f}** | {s.precision:.0%} | {s.recall:.0%} | {s.f1:.2f} | "
+                     f"{s.cause_accuracy:.0%} |")
+    for kind, label in (("late", "Late only"), ("over", "Over budget only")):
+        k = res.get("by_kind", {}).get(kind)
+        if k:
+            lines.append(f"| {label} | {k.n} | **{k.balanced:.2f}** | {k.precision:.0%} | {k.recall:.0%} | {k.f1:.2f} | |")
     pos = sum(r["truth"] for r in total.rows)
     lines += ["", "Reference points: a detector has to beat these to be worth anything.", "",
-              "| Trivial detector | Precision | Recall | F1 |", "|---|---|---|---|",
-              f"| Flag every open job | {pos / total.n:.0%} | 100% | {2 * (pos / total.n) / (1 + pos / total.n):.2f} |",
-              "| Flag nothing | n/a | 0% | 0.00 |"]
-    lines += ["", "## By date", "", "| As of | Jobs | Precision | Recall | F1 |", "|---|---|---|---|---|"]
+              "| Trivial detector | Balanced | Precision | Recall | F1 |", "|---|---|---|---|---|",
+              f"| Flag every open job | 0.50 | {pos / total.n:.0%} | 100% | {2 * (pos / total.n) / (1 + pos / total.n):.2f} |",
+              "| Flag nothing | 0.50 | n/a | 0% | 0.00 |"]
+    lines += ["", "## By date", "", "| As of | Jobs | Balanced | Precision | Recall | F1 |", "|---|---|---|---|---|---|"]
     for d, s in res["per_date"].items():
-        lines.append(f"| {d} | {s.n} | {s.precision:.0%} | {s.recall:.0%} | {s.f1:.2f} |")
+        lines.append(f"| {d} | {s.n} | {s.balanced:.2f} | {s.precision:.0%} | {s.recall:.0%} | {s.f1:.2f} |")
     misses = [r for r in total.rows if r["truth"] and not r["flagged"] and r["phase"] == "mid_late"]
     lines += ["", f"## Missed at-risk jobs after design release ({len(misses)})", "",
               "| As of | Job | Stage | Really | True cause |", "|---|---|---|---|---|"]

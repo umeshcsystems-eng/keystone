@@ -74,8 +74,9 @@ def detect(as_of: date | None = None) -> dict:
         rows = [dict(zip(cols, r)) for r in cur.fetchall()]
     jobs = {}
     for r in rows:
-        causes, evidence = [], []
+        causes, evidence, over = [], [], False
         if r["eac_vs_quote"] is not None and r["eac_vs_quote"] > 0.05:
+            over = True
             if (r["extra_material"] or 0) > (r["extra_hours"] or 0) * 57:   # ~company rate per hour
                 causes.append("material")
             else:
@@ -93,6 +94,7 @@ def detect(as_of: date | None = None) -> dict:
         if r["build_span_ratio"] is not None and r["build_span_ratio"] > 1.15:
             causes.append("build")
             evidence.append(f"build running {float(r['build_span_ratio']):.0%} of planned span")
-        jobs[r["job_number"]] = {"at_risk": bool(causes), "causes": list(dict.fromkeys(causes)),
-                                 "evidence": evidence, "stage": r["current_stage"]}
+        jobs[r["job_number"]] = {"at_risk": bool(causes), "late": len(evidence) > int(over), "over_budget": over,
+                                 "causes": list(dict.fromkeys(causes)), "evidence": evidence,
+                                 "stage": r["current_stage"]}
     return {"as_of": as_of.isoformat(), "detector": "baseline", "jobs": jobs}
